@@ -4,7 +4,9 @@ function admin(req){assert(req.headers['x-demo-admin-key']===key,'Local demo key
 async function route(req,res,url){const p=url.pathname,m=req.method;let a;
  if(p==='/api/admin/requests'&&m==='GET'){admin(req);return reply(res,200,{requests:store.requests.map(r=>({...r,items:r.items.map(i=>({...i,submissions:i.submissions.map(({content,...meta})=>meta)}))})),metrics:store.metrics()})}
  if(p==='/api/admin/requests'&&m==='POST'){admin(req);return reply(res,201,store.create(await parseBody(req)))}
+ if(p==='/api/admin/audit'&&m==='GET'){admin(req);return reply(res,200,{events:store.audit})}
  if(p==='/api/admin/reminders'&&m==='GET'){admin(req);return reply(res,200,{reminders:store.reminders})}
+ a=p.match(/^\/api\/admin\/requests\/([^/]+)\/revoke$/);if(a&&m==='POST'){admin(req);return reply(res,200,store.revoke(a[1]))}
  a=p.match(/^\/api\/admin\/requests\/([^/]+)\/remind$/);if(a&&m==='POST'){admin(req);return reply(res,200,store.remind(a[1]))}
  a=p.match(/^\/api\/admin\/requests\/([^/]+)\/items\/([^/]+)\/review$/);if(a&&m==='POST'){admin(req);const b=await parseBody(req);return reply(res,200,store.review(a[1],a[2],b.status,b.note))}
  a=p.match(/^\/api\/public\/([^/]+)$/);if(a&&m==='GET')return reply(res,200,store.public(a[1]));
