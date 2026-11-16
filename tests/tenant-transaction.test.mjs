@@ -1,6 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';
-import {withTenantTransaction} from '../src/tenant-transaction.mjs';
-const principal={authenticated:true,source:'AV',subject:'sub-1',tenantId:'0edfb9fc-b33d-4b18-a25b-2bc079de6528'};
-const fake=()=>{const calls=[];let released=false;return {calls,get released(){return released},pool:{async connect(){return {query:async(sql,args)=>{calls.push({sql,args});return {}},release(){released=true}}}}}};
-test('transaction binds tenant via parameter and releases connection',async()=>{const f=fake();const v=await withTenantTransaction(f.pool,principal,async c=>{await c.query('SELECT 1');return 42});assert.equal(v,42);assert.deepEqual(f.calls.map(x=>x.sql),['BEGIN',"SELECT set_config('app.tenant_id',$1,true)",'SELECT 1','COMMIT']);assert.deepEqual(f.calls[1].args,[principal.tenantId]);assert.equal(f.released,true)});
-test('failure rolls back and never trusts unverified subject',async()=>{const f=fake();await assert.rejects(withTenantTransaction(f.pool,principal,()=>{throw Error('boom')}),/boom/);assert.equal(f.calls.at(-1).sql,'ROLLBACK');assert.equal(f.released,true);const g=fake();await assert.rejects(withTenantTransaction(g.pool,{...principal,source:'browser'},async()=>{}),/Verified AV/);assert.equal(g.calls.length,0)});

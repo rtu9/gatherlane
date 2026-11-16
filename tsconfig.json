@@ -1,0 +1,11 @@
+{
+  "compilerOptions":{
+    "target":"ES2022","lib":["ES2022","DOM","DOM.Iterable"],
+    "module":"ESNext","moduleResolution":"Bundler","jsx":"preserve",
+    "strict":true,"skipLibCheck":true,"esModuleInterop":true,
+    "allowImportingTsExtensions":true,"noEmit":true,"resolveJsonModule":true,
+    "types":["node"],"isolatedModules":true
+  },
+  "include":["app/**/*.tsx","app/**/*.ts","components/**/*.tsx","src/**/*.ts","identity/**/*.ts","agent/**/*.ts","tests/**/*.ts","vite.config.ts","scripts/**/*.ts"],
+  "exclude":["node_modules",".output","dist"]
+}
