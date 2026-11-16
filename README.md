@@ -43,7 +43,8 @@ NITRO_PRESET=node npm run build
 export DEMO_ADMIN_KEY="$(openssl rand -hex 32)"
 NODE_ENV=development npm run dev
 # In a second terminal: test private localhost UI and every API path
-# playwright install chromium; npx playwright test (after adding vetted E2E fixtures)
+npx playwright install chromium
+npm run test:e2e  # TypeScript Playwright suite; currently unexecuted here
 ```
 
 The `package-lock.json` is not present yet because npm registry DNS was unavailable here; creating it is a **required** first step in the connected development environment. The Dockerfile currently installs dependencies without a frozen lock and is **prototype-only**; switch to `npm ci --ignore-scripts` (or appropriate verified lifecycle), pin an image digest and scan the image before production.
