@@ -1,0 +1,15 @@
+# Single-instance local K3s demonstration only. Backups/HA required before production.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: gatherlane-postgres
+  namespace: gatherlane-dev
+spec:
+  instances: 1
+  storage:
+    size: 1Gi
+    storageClass: local-path
+  bootstrap:
+    initdb:
+      database: gatherlane
+      owner: gatherlane

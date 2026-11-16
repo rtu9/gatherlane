@@ -1,0 +1,12 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: gatherlane-private
+  namespace: flux-system
+spec:
+  interval: 2m
+  url: ssh://git@github.com/imxade/gatherlane.git
+  ref:
+    branch: master
+  secretRef:
+    name: gatherlane-flux-readonly-key

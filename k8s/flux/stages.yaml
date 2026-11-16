@@ -1,0 +1,44 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gatherlane-operator
+  namespace: flux-system
+spec:
+  interval: 3m
+  sourceRef: {kind: GitRepository, name: gatherlane-private}
+  path: ./k8s/operators
+  prune: true
+  wait: true
+  timeout: 10m
+  healthChecks:
+  - {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, name: cloudnative-pg, namespace: cnpg-system}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gatherlane-database
+  namespace: flux-system
+spec:
+  interval: 3m
+  sourceRef: {kind: GitRepository, name: gatherlane-private}
+  path: ./k8s/state
+  prune: false
+  wait: true
+  timeout: 10m
+  dependsOn: [{name: gatherlane-operator}]
+  healthChecks:
+  - {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, name: gatherlane-postgres, namespace: gatherlane-dev}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gatherlane-application
+  namespace: flux-system
+spec:
+  interval: 3m
+  sourceRef: {kind: GitRepository, name: gatherlane-private}
+  path: ./k8s/application
+  prune: true
+  wait: true
+  timeout: 5m
+  dependsOn: [{name: gatherlane-database}]

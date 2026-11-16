@@ -1,0 +1,10 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gatherlane-private-ingress
+  namespace: gatherlane-dev
+spec:
+  podSelector:
+    matchLabels: {app: gatherlane}
+  policyTypes: [Ingress]
+  ingress: []

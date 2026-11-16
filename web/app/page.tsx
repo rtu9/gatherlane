@@ -1,0 +1,2 @@
+// Vinext front-end migration seed; this is NOT the authenticated final UI.
+export default function Page(){return <main style={{maxWidth:800,margin:'8vh auto',padding:24}}><small style={{color:'#FFCA7B'}}>PRIVATE GATHERLANE PROTOTYPE</small><h1>Client intake, without the chase.</h1><p style={{color:'#BDB1C7'}}>Kubernetes / K3s / Flux CD / CloudNativePG / AV boundary. Development build only.</p><a style={{color:'#39D58A'}} href="/index.html">Open the legacy demo UI</a></main>}

@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "eve": "latest",
+    "zod": "^4.0.0"
+  }
+}
