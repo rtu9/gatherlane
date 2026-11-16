@@ -23,9 +23,8 @@ test('Gatherlane React client intake and human approval',async({page})=>{
  await expect(page.getByText('Client copy · approved')).toBeVisible();
 });
 test('Gatherlane unauthorized API and cross-origin requests rejected',async({request})=>{
- const base='http://127.0.0.1:3000';
- const unauthorized=await request.get(base+'/api/admin/requests');
+ const unauthorized=await request.get('/api/admin/requests');
  expect(unauthorized.status()).toBe(401);
- const csrf=await request.post(base+'/api/admin/requests',{headers:{origin:'https://attacker.invalid','content-type':'application/json'},data:{}});
+ const csrf=await request.post('/api/admin/requests',{headers:{origin:'https://attacker.invalid','content-type':'application/json'},data:{}});
  expect(csrf.status()).toBe(403);
 });
