@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {newLink,active,ensure,limited,upload,audit,type Link,type Audit} from './shared.ts';
+import {newLink,active,ensure,limited,upload,audit,HttpError,type Link,type Audit} from './shared.ts';
 export type ItemKind='text'|'url'|'file';
 export type ItemStatus='pending'|'submitted'|'approved'|'rejected';
 export type Submission={at:string;value?:string;name?:string;byteLength?:number;content?:string};
@@ -23,7 +23,7 @@ export class GatherlaneStore{
   ensure(it.status==='pending'||it.status==='rejected','Item is awaiting review or approved',409);
   let value:Omit<Submission,'at'>;
   if(it.type==='file')value=upload(input.name,input.base64);
-  else{let raw=limited(input.value,2000);ensure(raw.length>=2,'Answer required');if(it.type==='url'){let u:URL;try{u=new URL(raw)}catch{throw Error('Invalid URL')}ensure(['https:','http:'].includes(u.protocol),'Web URL required');raw=u.toString()}value={value:raw}}
+  else{let raw=limited(input.value,2000);ensure(raw.length>=2,'Answer required');if(it.type==='url'){let u:URL;try{u=new URL(raw)}catch{throw new HttpError(400,'Invalid URL')}ensure(['https:','http:'].includes(u.protocol),'Web URL required');raw=u.toString()}value={value:raw}}
   it.submissions.push({...value,at:new Date().toISOString()});it.status='submitted';it.rejection='';audit(this.events,'item.submitted',it.id);
   return{id:it.id,status:it.status,revision:it.submissions.length};
  }
