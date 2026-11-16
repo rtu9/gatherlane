@@ -4,12 +4,12 @@ import pathlib,sys
 try:import yaml
 except ImportError:sys.exit('PyYAML required: python3 -m pip install -r requirements-dev.txt')
 root=pathlib.Path(__file__).resolve().parents[1]
-name=root.name
 docs=[]
 for folder in ['operators','state','application','flux']:
  for f in sorted((root/'k8s'/folder).glob('*.yaml')):
   for resource in yaml.safe_load_all(f.read_text()):
    if resource:docs.append((f,resource))
+name=next(d['metadata']['name'] for f,d in docs if d.get('kind')=='Deployment')
 def matching(kind,name=None):
  return [d for f,d in docs if d.get('kind')==kind and (name is None or d.get('metadata',{}).get('name')==name)]
 assert matching('Cluster',name+'-postgres'), 'Missing CNPG cluster'
