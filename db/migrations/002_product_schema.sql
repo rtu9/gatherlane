@@ -41,6 +41,39 @@ CREATE TABLE IF NOT EXISTS delivery_outbox(
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_ready ON delivery_outbox(state,available_at) WHERE state IN ('pending','leased');
 
+-- Upgrade the initial (unexecuted here) 001_foundation.sql sketch safely.
+-- Running 001 before 002 is mandatory. Retain old columns until a verified
+-- data migration is completed; do not silently discard legacy audit events.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS display_name text;
+UPDATE tenants SET display_name=name WHERE display_name IS NULL;
+ALTER TABLE tenants ALTER COLUMN display_name SET NOT NULL;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE tenants ALTER COLUMN name DROP NOT NULL;
+
+INSERT INTO tenant_members(tenant_id,av_subject,role)
+SELECT tenant_id,av_subject,
+       CASE WHEN role IN ('owner','admin','reviewer','viewer') THEN role ELSE 'viewer' END
+FROM memberships ON CONFLICT DO NOTHING;
+ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON memberships;
+CREATE POLICY tenant_isolation ON memberships
+ USING (tenant_id = NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+ WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS event_type text;
+UPDATE audit_events SET event_type=event WHERE event_type IS NULL;
+ALTER TABLE audit_events ALTER COLUMN event_type SET NOT NULL;
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS entity_type text NOT NULL DEFAULT 'legacy';
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS entity_id uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
+UPDATE audit_events SET metadata=record WHERE metadata='{}'::jsonb AND record!='{}'::jsonb;
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS at timestamptz;
+UPDATE audit_events SET at=created_at WHERE at IS NULL;
+ALTER TABLE audit_events ALTER COLUMN at SET NOT NULL;
+ALTER TABLE audit_events ALTER COLUMN event DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_audit_tenant_time ON audit_events(tenant_id,at DESC);
+
 CREATE TABLE IF NOT EXISTS intake_requests(
  tenant_id uuid NOT NULL REFERENCES tenants(id),
  id uuid NOT NULL DEFAULT gen_random_uuid(),
