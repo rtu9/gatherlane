@@ -7,7 +7,9 @@
     "start": "node src/server.mjs",
     "test": "node --test tests/*.test.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
-    "build:web": "NITRO_PRESET=node vp exec vite build"
+    "build:web": "NITRO_PRESET=node vp exec vite build",
+    "check:k8s": "python3 scripts/validate_manifests.py",
+    "test:local": "npm test && npm run check:architecture && npm run check:k8s"
   },
   "dependencies": {
     "react": "^19.2.0",
