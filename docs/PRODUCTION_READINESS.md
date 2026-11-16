@@ -1,53 +1,43 @@
-# Production-readiness gate — gatherlane (2026-11-16)
+# Production-readiness acceptance — gatherlane (16 November 2026)
 
-**Decision: BLOCKED FOR PRODUCTION.** The server refuses NODE_ENV=production. This is intentional; it is not a deployment bug to bypass.
+**State: NOT PRODUCTION READY.** Source uses TypeScript and React/TSX exclusively for application code; Docker, Kubernetes YAML, SQL and XeLaTeX are necessary nonapplication formats. Cloudflare is not the host; use Kubernetes, K3s on local/VPS, Flux CD and a cluster-owned CloudNativePG operator. Optional agents use Vercel EVE only. GitHub Actions are disabled.
 
-## What is implemented (private GitHub master)
-- Deterministic API/domain prototype with local HTTP E2E tests; client links expire/revoke, submitted/approved state transitions are guarded, and Marginlock rotates quotes on reissue.
-- Browser demo pages, demo-key input (no hardcoded admin key in HTML), same-origin and request-size guards, security headers, basic rate limiting, local-only binding default.
-- Product-specific audit event buffer, static upload signature verification (Gatherlane; not malware scanning, no private object storage).
-- AV adapter fails closed; EVE draft-only tool definitions exist without direct AI SDK calls.
-- Tenant-scoped PostgreSQL schema and transaction boundary: RLS, typed records, hashed-token columns, audit and durable outbox definitions. The 001-to-002 migration incompatibility is explicitly bridged.
-- Flux Kustomizations for database and dev application that depend on one cluster-owned CNPG operator, avoiding duplicate operator ownership. K3s dev-only nonproduction image and default-deny ingress. `k8s/operators` is a platform bootstrap template only.
-- LaTeX/Beamer deck source, no PPTX. No GitHub Actions.
+## Complete implementation to be done before release
 
-## What was actually tested
-- Matching local prototype Node tests **10/10 passed** after domain, HTTP, and transaction safeguards; later UI static-check tests were added to GitHub but have not been run on a clone of this exact commit.
-- Matching local static K3s/Flux/CNPG YAML checks: passed (parsed via PyYAML; NOT a cluster run).
-- Latest private GitHub files can be inspected via connector, but that is not equivalent to running their full checkout.
-- Attempting direct local Chromium navigation timed out; no credible Playwright/browser result exists.
+1. **Dependency integrity:** On the private checkout with Node 24+, run `npm install`, commit a private lockfile, then run `npm test`, `npm run test:coverage`, `npm run check:types`, `npm run check`, `npm run check:manifests`, and `NITRO_PRESET=node npm run build`. Fix version/type errors and replace Dockerfile's mutable npm install with a reproducible locked installation. Verify the output executable.
+2. **Browser:** install official Playwright Chromium with `npx playwright install chromium`, run `npm run test:e2e` and fix failures; test invalid forms, expired/replayed/withdrawn links, forbidden access, mobile rendering, CSRF, XSS, upload/file errors, CSV formula injection and accessibility. This is untested here.
+3. **AV identity:** obtain the exact official AV SDK/issuer/JWKS, audience, tenant/role mapping, revocation and session model. Replace the intentionally fail-closed `identity/av-contract.ts` with verified authentication. Never trust user-supplied tenant IDs. Integrate tenant transactions behind AV principals, with strict authorization for every administrative route.
+4. **Persistence:** replace `src/domain.ts` in-memory stores with transactional CloudNativePG-backed repositories. Apply `db/migrations/001_foundation.sql` and `002_product_schema.sql` on an actual database with a separate migration role, test the upgrade path, enforce RLS and audit/outbox idempotency, verify concurrent request transitions and two-tenant isolation. Current migrations have not run.
+5. **Sensitive data:** keep link hashes, not raw reusable tokens, in persistent tables. Add replay checks and expiry/revocation. Gatherlane must migrate base64 demo uploads to private encrypted object storage with content scanning, allowed types, safe downloads, retention and deletion; Marginlock must record immutable quote versions, decisions and invoice references. Secure actual client emails through a durable delivery outbox; do not send automatically without consent.
+6. **Cluster:** on an authorized Linux host, install K3s then Flux CD. Create a read-only SSH deploy key for this private repository, secret `gatherlane-flux-readonly-key` in `flux-system`, apply `k8s/flux/source.yaml`, and choose exactly **one** `platform-cloudnativepg` owner for the cluster using `k8s/bootstrap/platform-cloudnativepg.yaml`. The per-application stages in `k8s/flux/stages.yaml` wait for CNPG and keep the app **suspended**. Verify database readiness, import a private image digest, create demo-only secret if testing the dev app, then `flux resume kustomization gatherlane-application`. Real TLS/Ingress requires AV and data controls.
+7. **Backup/restore and operations:** migrate, restart, back up/restore CNPG, test failover and rollback, enforce namespace access controls and TLS/egress policies, set alerts/limits, prove no public demo exposure, document cost. A 1-instance local-path K3s Cluster is a development fixture and not a resilient production DB.
+8. **Agents:** Vercel EVE is optional and separate. Install `agent/package.json`, configure `EVE_MODEL_ID` and approved six service contracts (still unspecified), protected `/eve/` and `/.well-known/workflow/` routes, AV auth, compatible durable Workflow World, sandbox isolation, secrets and limits. Never invoke provider SDKs directly or allow an agent to perform binding financial/client actions without human approval.
+9. **Commercial pilot:** sandbox subscription checkout only; no marketplace payout/escrow/MoR. Get real customer interviews, paid pilots, security review and incident/runbook readiness before production sign-off.
 
-## Hard blockers here
-1. **No package network:** npm registry and GitHub CLI network resolution fail; vinext/Vite+ and EVE dependencies cannot be installed or built here. Installed package versions have not been resolved into a lockfile.
-2. **No Kubernetes tooling:** neither K3s, kubectl, Helm, Flux, nor a container engine is installed. No CNPG Pod or database instance can be launched here.
-3. **No identified AV SDK/issuer/keys:** user selected AV, but no precise usable AV adapter contract has been provided; do not substitute generic authentication or bypass fail-closed behavior.
-4. **No production persistence:** the HTTP handlers still use in-memory stores. SQL migrations are unexecuted, RLS unproven, the transaction helper is isolated and DB credentials are absent.
-5. **No secure file/delivery infrastructure:** uploads must move from demo base64 to authenticated, encrypted object storage with AV scoping, malware scanning and retention. Email requires real provider credentials, rate limits and deliverability verification.
-6. **No funded production deployment:** images, TLS, private registry, backups, migrations and restore/rollback drills have not been configured; no production URLs or real end users.
-7. **No verified EVE service contracts:** the intended six underlying services are unspecified, so only draft-only EVE tool shells exist, not a working multi-service agent.
-8. **No paid pilot evidence:** market need and willingness to pay are still hypotheses; sandbox subscriptions are not production payments.
+## Verified here
 
-## Commands for a genuinely capable Work/Codex cloud environment
+Locally reconstructed TypeScript domain/API unit and Request/Response flows: **11/11 passed**; offline TS domain type check and reconstructed current YAML topology checks passed. Actual GitHub checkout, vinext/Vite+ compile, Playwright, K3s, PostgreSQL, AV and EVE have **not** passed. Npm DNS EAI_AGAIN and Chromium timeout were observed. Do not claim a verified release until live tests with evidence exist.
+
+## Exact commands
+
 ```sh
-# In the PRIVATE checked-out repo (not in GitHub Actions):
+npm install
 npm test
-npm run check:architecture
-python3 -m pip install -r requirements-dev.txt
-npm run check:k8s
-vp install
-vp check
-NITRO_PRESET=node vp build
-cd pitch && xelatex -interaction=nonstopmode -halt-on-error deck.tex
+npm run test:coverage
+npm run check:types
+npm run check:manifests
+npm run check
+NITRO_PRESET=node npm run build
+npx playwright install chromium
+npm run test:e2e
+# On K3s host, after installing Flux and creating private source credentials:
+kubectl apply -f k8s/flux/source.yaml
+kubectl apply -f k8s/bootstrap/platform-cloudnativepg.yaml # only ONE app per shared cluster
+kubectl apply -k k8s/flux
+flux get kustomizations
+kubectl -n gatherlane-dev get clusters.postgresql.cnpg.io
+# Import image and set secrets before:
+flux resume kustomization gatherlane-application
 ```
 
-Next, provision an **authorized** K3s host with a container runtime and Flux. Bootstrap a *single* CNPG operator owner named `platform-cloudnativepg`; reconcile the two product repositories into separate namespaces, with source credentials encrypted through SOPS/secret manager. Use real private image digests and private ingress. Run fresh-db and upgrade-from-001 migrations against real PostgreSQL, verify RLS across two identities, backup and restore, pod-restart durability, idempotent outbox, concurrency and late-replay behavior.
-
-Do not accept a green manifest parser as K3s validation; do not accept mock AV as authentication; do not call an npm/vinext build verified without running it. Do not remove production refusal until every necessary hard gate passes.
-
-## Cost and topology decision
-Co-host the two small SaaS apps in a shared development K3s cluster if resources permit. Install **one** CNPG operator. Namespace the apps and restrict credentials/traffic. Single-node K3s and a 1Gi local-path CNPG Cluster are **development-only** and a single failure domain. Production needs independent backup and restoration, a storage class with tested durability, monitored resource requests, admission controls, TLS and capacity planning. Establish actual provider and hosting quotes before pricing; do not assume a zero-cost Kubernetes stack.
-
-## Evidence and revisions
-- This file identifies **unexecuted** checks separately from executed matching-source tests.
-- The canonical full handoff is in private [issue #1](https://github.com/imxade/gatherlane/issues/1).
-- The shared architecture reference [idea-proposals/ideas/chatbot.md](https://github.com/imxade/idea-proposals/blob/master/ideas/chatbot.md) was consulted read-only; do not modify the public repository.
+**Release remains blocked until real cluster and production-authenticated functional tests are green.**
