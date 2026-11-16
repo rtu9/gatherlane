@@ -1,5 +1,5 @@
 import {randomBytes,timingSafeEqual} from 'node:crypto';
-export class HttpError extends Error{constructor(public status:number,message:string){super(message);this.name='HttpError'}}
+export class HttpError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status;this.name='HttpError'}}
 export function ensure(ok:unknown,message:string,status=400):asserts ok{if(!ok)throw new HttpError(status,message)}
 export function limited(value:unknown,max=160):string{return typeof value==='string'?value.trim().slice(0,max):''}
 export type Link={token:string;expiresAt:string;revokedAt:string|null};
