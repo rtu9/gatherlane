@@ -8,7 +8,8 @@ Use SHA-256 digests of random link tokens in durable columns; show bearer links 
 
 Upload bytes are not to be persisted in JSONB; store validated metadata and encrypted object references. Add MIME sniffing, malware scanning, signed read authorization and retention. The current in-memory demonstration of base64 file submission is not an acceptable production implementation.
 
-## Unexecuted verification
+## Remaining production verification
+
 1. Provision private K3s; install Flux and one CNPG operator per cluster.
 2. Apply migrations in a disposable PostgreSQL database through the migration role.
 3. Exercise two tenant scopes, RLS, concurrent approval/review transitions and constraint races.
@@ -16,4 +17,4 @@ Upload bytes are not to be persisted in JSONB; store validated metadata and encr
 5. Wire verified AV sessions, production API repositories and endpoint authorizations.
 6. Only then remove the production startup refusal.
 
-No external dependencies could be installed or live Postgres launched in this environment. See private issue #1.
+Local PostgreSQL 17 migration, legacy-data upgrade, RLS and recovery checks now pass. Run `npm run test:db` for an isolated Docker regression check. These results do not establish CloudNativePG reconciliation, production repositories, concurrent SQL product transitions or production disaster recovery. See [the current validation ledger](../docs/TESTING.md).

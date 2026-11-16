@@ -1,15 +1,20 @@
 {
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "eve build",
+    "start": "eve start --host 0.0.0.0",
+    "check:types": "tsc -p tsconfig.json --noEmit"
+  },
   "dependencies": {
-    "eve": "latest",
+    "eve": "1.0.0",
     "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=24.11.0"
-  },
-  "scripts": {
-    "build": "eve build",
-    "start": "eve start --host 0.0.0.0"
   }
 }

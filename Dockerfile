@@ -1,14 +1,13 @@
 # TypeScript/React vinext build, deployed as a Node/Nitro workload in Kubernetes.
 # Prototype endpoints MUST return 503 in production until AV + DB are connected.
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
 WORKDIR /app
-COPY package.json ./
-# No lockfile yet because this session cannot reach npm. Generate and commit one
-# with vp install in the authorized private Work/Codex environment.
-RUN npm install --no-audit --no-fund
 COPY . .
-RUN npm run build
-FROM node:24-alpine
+RUN npm ci --ignore-scripts --no-audit --no-fund \
+    && npm run build \
+    && rm -rf node_modules \
+    && npm cache clean --force
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
 COPY --from=build --chown=node:node /app/.output ./.output
