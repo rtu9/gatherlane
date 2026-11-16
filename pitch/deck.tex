@@ -1,0 +1,29 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\setsansfont{Lato}
+\definecolor{bg}{HTML}{17121D}
+\definecolor{surface}{HTML}{241B2D}
+\definecolor{cream}{HTML}{FFF8ED}
+\definecolor{muted}{HTML}{BDB1C7}
+\definecolor{gold}{HTML}{FFCA7B}
+\definecolor{mint}{HTML}{39D58A}
+\setbeamercolor{normal text}{fg=cream,bg=bg}
+\setbeamercolor{panel}{fg=cream,bg=surface}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{headline}{}
+\setbeamercolor{frametitle}{fg=cream,bg=bg}
+\setbeamersize{text margin left=.60cm,text margin right=.60cm}
+\newcommand{\card}[3]{\begin{beamercolorbox}[sep=11pt,rounded=true,wd=\linewidth]{panel}{\color{gold}\scriptsize\bfseries #1}\par\vspace{.13cm}{\color{cream}\Large\bfseries #2}\par\vspace{.17cm}{\color{muted}\normalsize #3}\end{beamercolorbox}}
+\begin{document}
+\begin{frame}[plain]\vspace{.8cm}{\color{gold}\bfseries CLIENT INTAKE / DOCUMENT COLLECTION}\par\vspace{.65cm}{\color{cream}\fontsize{37}{44}\selectfont\bfseries Stop chasing.\\Start working.}\par\vspace{.42cm}{\color{muted}\large A faster way to collect and review client information.}\vfill\card{PRIVATE RESEARCH PITCH}{GATHERLANE}{No traction or sales claimed}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 01 / THE PROBLEM}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries The problem}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Requests scatter}{Files and responses disappear across inboxes.}\column{.485\linewidth}\card{02}{Coordination costs}{Staff repeatedly chase missing information.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 02 / THE PRODUCT}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries The product}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{One client link}{Send typed questions and secure requests.}\column{.485\linewidth}\card{02}{Review queue}{Approve or request corrections.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 03 / THE BUYER}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries The buyer}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Accounting teams}{Repeat monthly and annual intake needs.}\column{.485\linewidth}\card{02}{Agencies}{Recurring approvals and client assets.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 04 / THE WORKFLOW}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries The workflow}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Create}{One checklist and a unique request link.}\column{.485\linewidth}\card{02}{Complete}{Client submits; staff approve.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 05 / ARCHITECTURE}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries Architecture}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Cloud-native}{Kubernetes, K3s, Flux and CloudNativePG.}\column{.485\linewidth}\card{02}{Frontend and agent}{vinext, Vite+, EVE, AV identity boundary.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 06 / EXISTING DEMAND}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries Existing demand}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Category proof}{Content Snare and FileInvite exist.}\column{.485\linewidth}\card{02}{Open question}{Our differentiation and pricing remain unproven.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 07 / REVENUE MODEL}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries Revenue model}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Small practice}{Illustrative \$39-\$79/month subscription.}\column{.485\linewidth}\card{02}{Growing practice}{Illustrative \$149-\$299/month.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 08 / DIFFERENTIATION}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries Differentiation}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Vertical focus}{Deeply useful request templates.}\column{.485\linewidth}\card{02}{Audit trail}{Clear review state and exports.}\end{columns}\end{frame}
+\begin{frame}[t]\vspace{.35cm}{\color{gold}\scriptsize\bfseries 09 / VALIDATION}\par\vspace{.2cm}{\color{cream}\fontsize{23}{28}\selectfont\bfseries Validation}\par\vspace{.32cm}{\color{gold}\rule{1cm}{1pt}}\par\vspace{.42cm}\begin{columns}[T,onlytextwidth]\column{.485\linewidth}\card{01}{Build \& test}{Replace demo keys and in-memory state.}\column{.485\linewidth}\card{02}{Paid pilots}{Measure real completion times with three firms.}\end{columns}\end{frame}
+\end{document}
