@@ -1,3 +1,5 @@
+> **Latest local validation (16 November 2026):** see [docs/TESTING.md](docs/TESTING.md) for checks on the exact private checkout, fixes and remaining blockers. The earlier handoff evidence below is historical; production remains blocked.
+
 # Gatherlane — client information collection
 
 **PRIVATE REPOSITORY. SOURCE IMPLEMENTED IN TYPESCRIPT/REACT. PRODUCTION RELEASE BLOCKED.**
@@ -104,6 +106,7 @@ kubectl -n gatherlane-dev port-forward service/gatherlane 3000:80
 **Important:** The demo application Kustomization starts suspended and must be resumed only after the image and private demo secret exist. Keep it suspended for production until AV, PostgreSQL and secure ingress are wired. The default-deny ingress policy intentionally blocks network access except explicitly authorized test paths. Keep all application routes private until AV and persistence are implemented. Do not put dev keys in the browser source.
 
 **Database migration + release tests (must run on an actual CNPG cluster):**
+
 1. Wait for CNPG `Cluster` Ready and PostgreSQL writable endpoint; obtain a migration-role credential from a secret manager.
 2. Connect with `psql` over a trusted port-forward/TLS path. Apply `db/migrations/001_foundation.sql` then `002_product_schema.sql` in order inside a controlled migration process; inspect statements before use and make a backup first.
 3. Prove RLS denies queries with missing `app.tenant_id`; prove tenant A cannot read/write tenant B; verify that `withTenantTransaction` rolls back and releases connections.

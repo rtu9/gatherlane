@@ -1,0 +1,12 @@
+node_modules
+agent/node_modules
+.git
+.env
+.env.*
+.next
+.vinext
+.output
+dist
+playwright-report
+test-results
+*.log

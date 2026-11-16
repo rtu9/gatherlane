@@ -9,3 +9,13 @@ node_modules/
 *.snm
 *.toc
 .DS_Store
+
+.next/
+.output/
+dist/
+.vite/
+playwright-report/
+test-results/
+.vinext/
+next-env.d.ts
+.eve/

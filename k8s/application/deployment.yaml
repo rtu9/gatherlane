@@ -9,39 +9,39 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels: {app: gatherlane}
+    matchLabels: { app: gatherlane }
   template:
     metadata:
-      labels: {app: gatherlane}
+      labels: { app: gatherlane }
     spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
-        seccompProfile: {type: RuntimeDefault}
+        seccompProfile: { type: RuntimeDefault }
       containers:
-      - name: web
-        image: gatherlane:local
-        imagePullPolicy: Never
-        ports:
-        - containerPort: 3000
-        env:
-        - {name: PORT, value: '3000'}
-        - {name: NODE_ENV, value: development} # demo only; never publish
-        - name: DEMO_ADMIN_KEY
-          valueFrom:
-            secretKeyRef:
-              name: local-demo-auth
-              key: demo-key
-        readinessProbe:
-          httpGet: {path: /api/health, port: 3000}
-        resources:
-          requests: {cpu: 25m, memory: 64Mi}
-          limits: {cpu: 250m, memory: 256Mi}
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities: {drop: [ALL]}
-          readOnlyRootFilesystem: true
+        - name: web
+          image: gatherlane:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000
+          env:
+            - { name: PORT, value: "3000" }
+            - { name: NODE_ENV, value: development } # demo only; never publish
+            - name: DEMO_ADMIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: local-demo-auth
+                  key: demo-key
+          readinessProbe:
+            httpGet: { path: /api/health, port: 3000 }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            readOnlyRootFilesystem: true
 ---
 apiVersion: v1
 kind: Service
@@ -50,5 +50,5 @@ metadata:
   namespace: gatherlane-dev
 spec:
   type: ClusterIP
-  selector: {app: gatherlane}
-  ports: [{port: 80, targetPort: 3000}]
+  selector: { app: gatherlane }
+  ports: [{ port: 80, targetPort: 3000 }]

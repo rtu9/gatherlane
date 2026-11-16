@@ -7,14 +7,19 @@ metadata:
   namespace: flux-system
 spec:
   interval: 3m
-  sourceRef: {kind: GitRepository, name: gatherlane-private}
+  sourceRef: { kind: GitRepository, name: gatherlane-private }
   path: ./k8s/state
   prune: false
   wait: true
   timeout: 10m
-  dependsOn: [{name: platform-cloudnativepg}]
+  dependsOn: [{ name: platform-cloudnativepg }]
   healthChecks:
-  - {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, name: gatherlane-postgres, namespace: gatherlane-dev}
+    - {
+        apiVersion: postgresql.cnpg.io/v1,
+        kind: Cluster,
+        name: gatherlane-postgres,
+        namespace: gatherlane-dev,
+      }
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -24,9 +29,9 @@ metadata:
 spec:
   suspend: true # explicitly resume after secrets, image and AV/dev gating are verified
   interval: 3m
-  sourceRef: {kind: GitRepository, name: gatherlane-private}
+  sourceRef: { kind: GitRepository, name: gatherlane-private }
   path: ./k8s/application
   prune: true
   wait: true
   timeout: 5m
-  dependsOn: [{name: gatherlane-database}]
+  dependsOn: [{ name: gatherlane-database }]
