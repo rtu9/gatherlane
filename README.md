@@ -92,13 +92,15 @@ docker save gatherlane:local | sudo k3s ctr images import -
 # After Flux has created the namespace and before starting the demo workload:
 kubectl -n gatherlane-dev create secret generic local-demo-auth \
   --from-literal=demo-key="$(openssl rand -hex 32)"
-kubectl -n gatherlane-dev rollout restart deployment/gatherlane
+# The Flux application Kustomization is intentionally suspended initially.
+flux resume kustomization gatherlane-application
 kubectl -n gatherlane-dev rollout status deployment/gatherlane
+kubectl -n gatherlane-dev get deployments
 kubectl -n gatherlane-dev port-forward service/gatherlane 3000:80
 # Open http://127.0.0.1:3000 from the same trusted machine.
 ```
 
-**Important:** If Flux eagerly creates the demo Deployment before the demo secret, the pod may show `CreateContainerConfigError` until the secret exists. This is a sequencing item to fix in the production GitOps design. The default-deny ingress policy intentionally blocks network access except explicitly authorized test paths. Keep all application routes private until AV and persistence are implemented. Do not put dev keys in the browser source.
+**Important:** The demo application Kustomization starts suspended and must be resumed only after the image and private demo secret exist. Keep it suspended for production until AV, PostgreSQL and secure ingress are wired. The default-deny ingress policy intentionally blocks network access except explicitly authorized test paths. Keep all application routes private until AV and persistence are implemented. Do not put dev keys in the browser source.
 
 **Database migration + release tests (must run on an actual CNPG cluster):**
 1. Wait for CNPG `Cluster` Ready and PostgreSQL writable endpoint; obtain a migration-role credential from a secret manager.
