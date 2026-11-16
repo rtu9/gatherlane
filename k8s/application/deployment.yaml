@@ -1,4 +1,6 @@
-# Deliberate *demo-only* deployment; never expose via a public Ingress.
+# React/vinext + TypeScript demo-only K3s deployment. No public Ingress.
+# App refuses production requests until AV and CloudNativePG persistence are wired.
+# Build a local private image; never use this development manifest in production.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,16 +27,14 @@ spec:
         - containerPort: 3000
         env:
         - {name: PORT, value: '3000'}
-        - {name: BIND_HOST, value: '0.0.0.0'}
-        - {name: NODE_ENV, value: development}
-        - {name: DEMO_ALLOW_REMOTE, value: '1'} # K3s dev ONLY; protected by NetworkPolicy and a strong secret
+        - {name: NODE_ENV, value: development} # demo only; never publish
         - name: DEMO_ADMIN_KEY
           valueFrom:
             secretKeyRef:
               name: local-demo-auth
               key: demo-key
         readinessProbe:
-          httpGet: {path: /healthz, port: 3000}
+          httpGet: {path: /api/health, port: 3000}
         resources:
           requests: {cpu: 25m, memory: 64Mi}
           limits: {cpu: 250m, memory: 256Mi}
