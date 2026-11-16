@@ -22,6 +22,7 @@ metadata:
   name: gatherlane-application
   namespace: flux-system
 spec:
+  suspend: true # explicitly resume after secrets, image and AV/dev gating are verified
   interval: 3m
   sourceRef: {kind: GitRepository, name: gatherlane-private}
   path: ./k8s/application
