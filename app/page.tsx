@@ -1,0 +1,2 @@
+// vinext App Router page. The legacy functioning demo remains /index.html during migration.
+export default function Page(){return <main style={{maxWidth:850,margin:'9vh auto',padding:30}}><small style={{color:'#FFCA7B',letterSpacing:2}}>PRIVATE GATHERLANE PROTOTYPE</small><h1 style={{fontSize:'3rem'}}>Stop chasing. Start working.</h1><p style={{color:'#BDB1C7'}}>Kubernetes / K3s / Flux CD / CloudNativePG / AV / EVE.</p><a href="/index.html" style={{color:'#FFCA7B'}}>Open interactive local demo</a></main>}
