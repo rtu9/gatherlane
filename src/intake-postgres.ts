@@ -1,0 +1,125 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { SqlClient } from "./tenant-transaction.ts";
+import { requireTenantRole, type TenantScope } from "./better-auth-tenant.ts";
+
+type ItemKind = "text" | "url" | "file";
+type SqlResult<T> = { rows: T[] };
+
+export interface NewIntakeRequest {
+  title: string;
+  clientLabel: string;
+  items: Array<{ label: string; kind: ItemKind }>;
+  linkLifetimeDays: number;
+}
+export interface CreatedIntakeRequest {
+  id: string;
+  token: string;
+  expiresAt: string;
+}
+const KINDS = new Set<ItemKind>(["text", "url", "file"]);
+
+function requiredText(value: string, min: number, max: number): string {
+  if (typeof value !== "string") throw new Error("invalid_intake_text");
+  const text = value.trim();
+  if (text.length < min || text.length > max) throw new Error("invalid_intake_text");
+  return text;
+}
+
+/**
+ * Tenant-safe PostgreSQL operations. Every call must run within the same
+ * withBetterAuthTenantTransaction: the scope is verified from DB membership,
+ * and app.tenant_id is set transaction-locally. Never use a superuser app role.
+ * Only link hashes, not reusable bearer tokens, persist in PostgreSQL.
+ */
+export async function createIntakeRequest(
+  client: SqlClient,
+  scope: TenantScope,
+  input: NewIntakeRequest,
+): Promise<CreatedIntakeRequest> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  const title = requiredText(input.title, 3, 200);
+  const clientLabel = requiredText(input.clientLabel, 1, 200);
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 12 ||
+      !Number.isInteger(input.linkLifetimeDays) || input.linkLifetimeDays < 1 || input.linkLifetimeDays > 30) {
+    throw new Error("invalid_intake_request");
+  }
+  const items = input.items.map((item) => {
+    if (!item || !KINDS.has(item.kind)) throw new Error("invalid_intake_item");
+    return { label: requiredText(item.label, 1, 200), kind: item.kind };
+  });
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest();
+  const expiresAt = new Date(Date.now() + input.linkLifetimeDays * 86_400_000);
+  const created = await client.query(
+    `INSERT INTO intake_requests
+      (tenant_id, title, client_label, link_sha256, link_expires_at)
+      VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3, $4)
+      RETURNING id`,
+    [title, clientLabel, tokenHash, expiresAt],
+  ) as SqlResult<{ id: string }>;
+  const id = created.rows[0]?.id;
+  if (!id) throw new Error("intake_insert_failed");
+  for (let position = 0; position < items.length; position++) {
+    const item = items[position]!;
+    await client.query(
+      `INSERT INTO intake_items (tenant_id, request_id, label, kind, position)
+       VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3, $4)`,
+      [id, item.label, item.kind, position],
+    );
+  }
+  await client.query(
+    `INSERT INTO audit_events
+      (tenant_id, actor_auth_user_id, event_type, entity_type, entity_id)
+      VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.created', 'intake_request', $2)`,
+    [scope.authUserId, id],
+  );
+  return { id, token, expiresAt: expiresAt.toISOString() };
+}
+
+export async function reviewIntakeItem(
+  client: SqlClient,
+  scope: TenantScope,
+  input: { requestId: string; itemId: string; decision: "approved" | "rejected"; reason?: string },
+): Promise<void> {
+  requireTenantRole(scope, ["owner", "admin", "reviewer"]);
+  if (input.decision !== "approved" && input.decision !== "rejected") throw new Error("invalid_review_decision");
+  const rejection = input.decision === "rejected" ? requiredText(input.reason || "", 1, 300) : null;
+  const changed = await client.query(
+    `UPDATE intake_items SET state = $1, rejection_reason = $2,
+       approved_by = CASE WHEN $1 = 'approved' THEN $3 ELSE NULL END,
+       approved_at = CASE WHEN $1 = 'approved' THEN now() ELSE NULL END
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid
+       AND request_id = $4 AND id = $5 AND state = 'submitted'
+     RETURNING id`,
+    [input.decision, rejection, scope.authUserId, input.requestId, input.itemId],
+  ) as SqlResult<{ id: string }>;
+  if (changed.rows.length !== 1) throw new Error("review_conflict_or_missing");
+  await client.query(
+    `INSERT INTO audit_events
+      (tenant_id, actor_auth_user_id, event_type, entity_type, entity_id)
+      VALUES (current_setting('app.tenant_id')::uuid, $1, $2, 'intake_item', $3)`,
+    [scope.authUserId, "item." + input.decision, input.itemId],
+  );
+}
+
+export async function revokeIntakeRequest(
+  client: SqlClient,
+  scope: TenantScope,
+  id: string,
+): Promise<void> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  const changed = await client.query(
+    `UPDATE intake_requests SET link_revoked_at = now()
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid
+       AND id = $1 AND link_revoked_at IS NULL
+     RETURNING id`,
+    [id],
+  ) as SqlResult<{ id: string }>;
+  if (changed.rows.length !== 1) throw new Error("request_missing_or_revoked");
+  await client.query(
+    `INSERT INTO audit_events
+      (tenant_id, actor_auth_user_id, event_type, entity_type, entity_id)
+      VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.revoked', 'intake_request', $2)`,
+    [scope.authUserId, id],
+  );
+}
