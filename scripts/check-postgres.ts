@@ -68,6 +68,8 @@ try {
     "/tmp/tests/legacy.sql",
     "-f",
     "/tmp/migrations-root/migrations/002_product_schema.sql",
+    "-f",
+    "/tmp/migrations-root/migrations/003_better_auth_membership.sql",
   );
   await docker(
     "exec",
