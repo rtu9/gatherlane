@@ -47,7 +47,10 @@ export async function createIntakeRequest(
     if (!item || !KINDS.has(item.kind)) throw new Error("invalid_intake_item");
     return { label: requiredText(item.label, 1, 200), kind: item.kind };
   });
-  const token = randomBytes(32).toString("base64url");
+  // The tenant ID is an untrusted routing hint, NOT authorization. The
+  // capability is valid only after a tenant-scoped hash/expiry/revocation
+  // lookup in withPublicIntakeTransaction.
+  const token = scope.tenantId + "." + randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest();
   const expiresAt = new Date(Date.now() + input.linkLifetimeDays * 86_400_000);
   const created = await client.query(
