@@ -1,0 +1,37 @@
+# Gatherlane engineering continuation — 2026-11-17
+
+**Status: source-only partial implementation; PUBLIC PRODUCTION STILL 503; keep issue #1 open.** This note is append-only history and supersedes the **AV-only** identity and **Kubernetes-only deployment** instructions in older README/architecture/handoff documents. Historical AV contracts, the existing proof-of-concept and prior Codex test receipts are preserved, not evidence that the current code passes new tests.
+
+## Latest explicit owner direction
+
+- Use **Better Auth** and a validated server-side session identity (not AV, a browser-supplied tenant/role, or a demo admin header) for production administration. Google OAuth only where the product actually requires it. The Better Auth session schema, SDK adapter, organization enrollment, role revocation and persistence still need implementation and official integration tests.
+- Prefer **Neon PostgreSQL** or Azure PostgreSQL if Neon cannot be used. The existing CloudNativePG/K3s/Flux/operator manifests are a **future durable-workload option**, not required for a static/serverless intake product. For present Azure deployment, author/review Terraform instead of treating Kubernetes YAML as a deployed release; never destroy or overwrite an existing production database.
+- Vite+/vinext are already declared in the current prototype; no Cloudflare vinext migration, cloud hosting, browser acceptance or real Nitro deployment is implied. Keep Vercel Eve disabled until session identity, provider/model, durable world, sandbox/tool permissions and costs are verified.
+- No marketplace, splits, escrow or payouts. Any future approved payment is ordinary intake and requires separate sandbox and live-approval gates.
+
+## Source commits made 2026-11-17 on master
+
+- `f2e60aa`: additive `003_better_auth_membership.sql`: tenant+auth-user membership and audit actor while preserving all old AV-era rows and tables, with FORCE RLS. Does not install Better Auth's own session/account schema.
+- `c79000d`: separate server-side Better Auth principal/membership checked **inside a tenant-local SQL transaction**; DB membership, not any user-provided role, authorizes operations; rollback and connection release on failure. **Shape checking by itself is not session verification**; only the future official Better Auth session middleware may call this route.
+- `27e1ea9`, `4869590`: tenant-bound SQL create/review/revoke operations, conditional review transition, audit rows, 256-bit capability token returned once, only its hash persisted. Token encodes a tenant UUID as an untrusted RLS routing hint, not an identity grant.
+- `85e456d`: anonymous intake capability exchange proves the full SHA-256 hash under FORCE RLS, checks expiry/revocation, then exposes only allowed request information; transactional, versioned text/URL submissions and audit. File-type submissions **fail closed** until private object storage and scanning exist. No generalized SQL execution or cross-tenant lookup is exposed.
+- `20b8544`, `85defc3`: isolated fake-SQL tests covering transaction membership, denial/rollback, token validation, expiry, revocation, CAS reviews, submissions and file refusal; tests are authored **but not executed** in the current environment.
+- `ef73ca4`, `e9fcf2a`, `9517e31`: update disposable PostgreSQL migration runner, two-tenant isolation fixture and restore assertions for migration 003. They require execution on a real disposable PostgreSQL before any deployment.
+
+Existing `src/api.ts` and demo routes remain intentionally separate and use in-memory state. **No new PostgreSQL route is registered in production.** `onlyDemo()` continues to return HTTP 503 in production; never remove this guard until Better Auth server integration, tenant transaction wiring, storage, CSRF/rate-limit policies and browser acceptance have passed.
+
+## Mandatory coding work before lifting the guard
+
+1. In a private checkout with Node 24+, run `npm ci --ignore-scripts`, `npm test`, `npm run test:coverage`, `npm run check:types`, `npm run check`, `npm run check:manifests`, `NITRO_PRESET=node npm run build`, `npm run test:runtime`, `npm run test:e2e`, `npm run test:db`. Fix anything introduced by migration 003/new repository modules. These checks passed previously on an older SHA, **not after today's commits**. No local checkout, npm registry, Docker, PostgreSQL or browser with the private repo was available in this session, so there is no fresh pass receipt.
+2. Implement **official Better Auth** on the server with organization/tenant membership provisioning, session revoke/logout, stable auth user linkage, CSRF/Origin, same-site cookies and protected admin APIs. Run two-tenant and role tests, ensuring external input cannot construct a trusted tenant scope. Wire admin CRUD through `withBetterAuthTenantTransaction` and `src/intake-postgres.ts` with an unprivileged DB role, migrations, configuration and audit.
+3. Wire public token endpoints through `withPublicIntakeTransaction` with strict request-body/file limits, per-token/address throttling, lifecycle/CSRF protections appropriate for capability links, meaningful status mapping (invalid/revoked/expired/concurrent), and **no token logging**. Test link issuance/renewal, multiple submissions, revocation racing reads, client intake on mobile, and simultaneous approvals against a real PostgreSQL transaction.
+4. Add private encrypted object storage with MIME sniffing and malware scanning, short-lived read grants, retention/deletion/audit, object metadata in SQL. Never persist base64 blobs in production JSON or allow direct unsafe public downloads. Add transactional message outbox and approved email delivery with idempotent retries, reconciliation and opt-in.
+5. Validate migration 001→002→003 on fresh and legacy seeded real PostgreSQL, test FORCE RLS with an unprivileged role (including new membership), and verify backup/restore and transaction connection hygiene. Write Terraform for Azure static/serverless service plus Neon/Azure PostgreSQL only after requirements and actual infrastructure/state are understood. Review plan before apply.
+6. Produce trusted browser/e2e, accessibility, adversarial tenant isolation, replay, CSRF, SSRF, object-store, retention and real external provider acceptance evidence. Do not deploy or remove the production 503 guard simply because health or mock tests succeed.
+
+## Operational and security boundaries
+
+- No credentials, session cookies, reusable client capability links or customer files in repository, issues or logs.
+- PostgreSQL queries rely on forced RLS and **unprivileged app role**, not a superuser/BYPASSRLS credential. Tenant UUID in the link is only a database index hint; the full random secret and its hash are the required proof. Do not extend the anonymous callback beyond allowlisted scoped operations.
+- The demo still has in-memory, synthetic reminders and base64 file storage: it is test-only. No real outgoing communication, production identity, durable file delivery, background worker or payment success is claimed.
+- External approvals/configuration remain blockers, but independent coding, isolation tests, Terraform planning and security work should continue. Keep all external acceptance issues open until proven. Continue by reading `AGENTS.md`, current README, issue #1, `docs/TESTING.md`, and this handoff first; inspect remote commits before pushing, append dated results, no force push or GitHub Actions.
