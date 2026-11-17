@@ -2,9 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GatherlaneStore } from "../src/domain.ts";
 import { handle } from "../src/api.ts";
+import { body } from "../src/shared.ts";
 const testKey = "secure-demo-key-for-tests-only-32-chars";
 process.env.DEMO_ADMIN_KEY = testKey;
 process.env.GATHERLANE_TEST_MODE = "true";
+test("JSON body limit is enforced without trusting Content-Length", async () => {
+  const request = new Request("http://localhost/", {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-length": "2" },
+    body: JSON.stringify({ value: "too long" }),
+  });
+  await assert.rejects(body(request, 8), { status: 413 });
+  const wrongType = new Request("http://localhost/", {
+    method: "POST",
+    headers: { "content-type": "application/jsonp" },
+    body: "{}",
+  });
+  await assert.rejects(body(wrongType), { status: 415 });
+});
 function create() {
   const s = new GatherlaneStore(),
     r = s.create({

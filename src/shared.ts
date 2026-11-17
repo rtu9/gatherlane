@@ -67,14 +67,35 @@ export function upload(nameValue: unknown, encodedValue: unknown) {
 }
 export async function body(req: Request, limit = 2_200_000): Promise<Record<string, unknown>> {
   ensure(
-    req.headers.get("content-type")?.toLowerCase().startsWith("application/json"),
+    req.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "application/json",
     "Expected JSON",
     415,
   );
-  const cl = Number(req.headers.get("content-length") || 0);
-  ensure(cl <= limit, "Body too large", 413);
-  const raw = await req.text();
-  ensure(Buffer.byteLength(raw) <= limit, "Body too large", 413);
+  const lengthHeader = req.headers.get("content-length");
+  if (lengthHeader !== null) {
+    ensure(/^\d+$/.test(lengthHeader), "Invalid content length");
+    ensure(Number(lengthHeader) <= limit, "Body too large", 413);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body?.getReader();
+  if (reader) {
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limit) {
+          await reader.cancel().catch(() => {});
+          throw new HttpError(413, "Body too large");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  const raw = Buffer.concat(chunks).toString("utf8");
   let data: unknown;
   try {
     data = JSON.parse(raw);
