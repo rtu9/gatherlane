@@ -22,6 +22,7 @@ for (const mode of ["production", "development"] as const) {
     env: {
       ...process.env,
       NODE_ENV: mode,
+      GATHERLANE_TEST_MODE: "true",
       HOST: "127.0.0.1",
       PORT: String(port),
       NITRO_PORT: String(port),

@@ -109,8 +109,8 @@ export function csv(data: string): Response {
 }
 export function onlyDemo(): void {
   ensure(
-    runtimeEnv.NODE_ENV !== "production",
-    "Production blocked: AV identity, CloudNativePG storage, approved runtime checks not configured",
+    runtimeEnv.NODE_ENV !== "production" && runtimeEnv.GATHERLANE_TEST_MODE === "true",
+    "Unavailable: production identity and durable storage are not configured; test mode must be explicitly enabled",
     503,
   );
 }

@@ -4,6 +4,7 @@ import { GatherlaneStore } from "../src/domain.ts";
 import { handle } from "../src/api.ts";
 const testKey = "secure-demo-key-for-tests-only-32-chars";
 process.env.DEMO_ADMIN_KEY = testKey;
+process.env.GATHERLANE_TEST_MODE = "true";
 function create() {
   const s = new GatherlaneStore(),
     r = s.create({
@@ -120,6 +121,16 @@ test("production route guard fails closed", async () => {
   } finally {
     if (old === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
     else Reflect.set(process.env, "NODE_ENV", old);
+  }
+});
+
+test("demo routes require explicit test mode outside production", async () => {
+  const old = process.env.GATHERLANE_TEST_MODE;
+  delete process.env.GATHERLANE_TEST_MODE;
+  try {
+    assert.equal((await handle(new Request("http://localhost/api/health"))).status, 503);
+  } finally {
+    if (old !== undefined) process.env.GATHERLANE_TEST_MODE = old;
   }
 });
 

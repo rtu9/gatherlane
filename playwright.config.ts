@@ -20,7 +20,7 @@ export default defineConfig({
     ? undefined
     : {
         command: `npm run dev -- --host 127.0.0.1 --port ${new URL(origin).port} --strictPort`,
-        env: { NODE_ENV: "development", DEMO_ADMIN_KEY: demoKey },
+        env: { NODE_ENV: "development", GATHERLANE_TEST_MODE: "true", DEMO_ADMIN_KEY: demoKey },
         url: origin + "/api/health",
         timeout: 90_000,
         reuseExistingServer: false,

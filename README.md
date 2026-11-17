@@ -43,7 +43,7 @@ npm run check
 NITRO_PRESET=node npm run build
 # Dev-only run; never expose this key/session publicly:
 export DEMO_ADMIN_KEY="$(openssl rand -hex 32)"
-NODE_ENV=development npm run dev
+NODE_ENV=development GATHERLANE_TEST_MODE=true npm run dev
 # In a second terminal: test private localhost UI and every API path
 npx playwright install chromium
 npm run test:e2e  # TypeScript Playwright suite; currently unexecuted here
