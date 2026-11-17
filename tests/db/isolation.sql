@@ -54,8 +54,18 @@ DO $$ BEGIN
   RAISE EXCEPTION 'cross tenant write';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
-INSERT INTO audit_events(tenant_id,event_type,entity_type,entity_id,actor_av_subject)
- VALUES ('11111111-1111-4111-8111-111111111111','new.event','test',gen_random_uuid(),'av:a');
+INSERT INTO audit_events(tenant_id,event_type,entity_type,entity_id,actor_av_subject,actor_auth_user_id)
+ VALUES ('11111111-1111-4111-8111-111111111111','new.event','test',gen_random_uuid(),'av:a','auth:a');
+INSERT INTO tenant_auth_members(tenant_id,auth_user_id,role)
+ VALUES ('11111111-1111-4111-8111-111111111111','auth:a','admin');
+DO $ BEGIN
+ IF (SELECT count(*) FROM tenant_auth_members)<>1 THEN RAISE EXCEPTION 'Better Auth membership isolation'; END IF;
+ BEGIN
+  INSERT INTO tenant_auth_members(tenant_id,auth_user_id,role)
+   VALUES ('22222222-2222-4222-8222-222222222222','cross:tenant','owner');
+  RAISE EXCEPTION 'cross-tenant Better Auth membership write allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $;
 INSERT INTO delivery_outbox(tenant_id,idempotency_key,event_type,payload)
  VALUES ('11111111-1111-4111-8111-111111111111','retry-key','test','{}');
 INSERT INTO delivery_outbox(tenant_id,idempotency_key,event_type,payload)
@@ -76,7 +86,8 @@ BEGIN;
 SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
 DO $$ BEGIN
  IF (SELECT display_name FROM tenants)<>'Legacy B' THEN RAISE EXCEPTION 'tenant B modified'; END IF;
- IF (SELECT count(*) FROM audit_events)<>0 OR (SELECT count(*) FROM delivery_outbox)<>0 THEN
+ IF (SELECT count(*) FROM audit_events)<>0 OR (SELECT count(*) FROM delivery_outbox)<>0
+    OR (SELECT count(*) FROM tenant_auth_members)<>0 THEN
   RAISE EXCEPTION 'tenant B read tenant A data';
  END IF;
 END $$;
