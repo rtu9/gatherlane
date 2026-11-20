@@ -24,17 +24,22 @@ const ROLES = new Set<TenantRole>(["owner", "admin", "reviewer", "viewer"]);
 export function assertBetterAuthIdentity(value: unknown): asserts value is BetterAuthIdentity {
   const valueLike = value as Partial<BetterAuthIdentity> | null;
   if (
-    !valueLike || valueLike.authenticated !== true ||
+    !valueLike ||
+    valueLike.authenticated !== true ||
     valueLike.source !== "better-auth" ||
     typeof valueLike.authUserId !== "string" ||
-    valueLike.authUserId.length < 1 || valueLike.authUserId.length > 512 ||
-    typeof valueLike.tenantId !== "string" || !UUID.test(valueLike.tenantId)
+    valueLike.authUserId.length < 1 ||
+    valueLike.authUserId.length > 512 ||
+    typeof valueLike.tenantId !== "string" ||
+    !UUID.test(valueLike.tenantId)
   ) {
     throw new Error("verified_better_auth_session_required");
   }
 }
 
-interface QueryRows<T> { rows: T[] }
+interface QueryRows<T> {
+  rows: T[];
+}
 
 /**
  * A transaction-local tenant setting plus a PostgreSQL membership lookup.
@@ -53,10 +58,10 @@ export async function withBetterAuthTenantTransaction<T>(
     await client.query("BEGIN");
     inTransaction = true;
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [verifiedSession.tenantId]);
-    const membership = await client.query(
+    const membership = (await client.query(
       "SELECT role FROM tenant_auth_members WHERE tenant_id = $1 AND auth_user_id = $2",
       [verifiedSession.tenantId, verifiedSession.authUserId],
-    ) as QueryRows<{ role: TenantRole }>;
+    )) as QueryRows<{ role: TenantRole }>;
     const role = membership.rows[0]?.role;
     if (!role || !ROLES.has(role)) throw new Error("tenant_membership_required");
     const result = await operation(client, {
@@ -69,7 +74,11 @@ export async function withBetterAuthTenantTransaction<T>(
     return result;
   } catch (error) {
     if (inTransaction) {
-      try { await client.query("ROLLBACK"); } catch { /* preserve original failure */ }
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        /* preserve original failure */
+      }
     }
     throw error;
   } finally {
@@ -77,9 +86,6 @@ export async function withBetterAuthTenantTransaction<T>(
   }
 }
 
-export function requireTenantRole(
-  scope: TenantScope,
-  allowed: readonly TenantRole[],
-): void {
+export function requireTenantRole(scope: TenantScope, allowed: readonly TenantRole[]): void {
   if (!allowed.includes(scope.role)) throw new Error("tenant_role_forbidden");
 }

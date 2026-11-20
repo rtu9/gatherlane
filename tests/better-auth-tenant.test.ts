@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { withBetterAuthTenantTransaction } from "../src/better-auth-tenant.ts";
-import { createIntakeRequest, reviewIntakeItem, revokeIntakeRequest } from "../src/intake-postgres.ts";
+import {
+  createIntakeRequest,
+  reviewIntakeItem,
+  revokeIntakeRequest,
+} from "../src/intake-postgres.ts";
 
 const identity = {
   source: "better-auth" as const,
@@ -19,19 +23,25 @@ function fake(role: string | null, options?: { conflict?: boolean }) {
       return {
         async query(sql: string, args?: unknown[]) {
           calls.push({ sql, args });
-          if (sql.includes("FROM tenant_auth_members"))
-            return { rows: role ? [{ role }] : [] };
-          if (sql.includes("INSERT INTO intake_requests"))
-            return { rows: [{ id: requestId }] };
+          if (sql.includes("FROM tenant_auth_members")) return { rows: role ? [{ role }] : [] };
+          if (sql.includes("INSERT INTO intake_requests")) return { rows: [{ id: requestId }] };
           if (sql.includes("UPDATE intake_items") || sql.includes("UPDATE intake_requests"))
             return { rows: options?.conflict ? [] : [{ id: requestId }] };
           return { rows: [] };
         },
-        release() { releases++; },
+        release() {
+          releases++;
+        },
       };
     },
   };
-  return { pool, calls, get releases() { return releases; } };
+  return {
+    pool,
+    calls,
+    get releases() {
+      return releases;
+    },
+  };
 }
 
 test("Better Auth tenant transaction requires explicit server-origin session shape", async () => {
@@ -53,7 +63,8 @@ test("tenant membership is read under transaction-local RLS and commits", async 
     assert.equal(scope.role, "admin");
     assert.equal(scope.authUserId, identity.authUserId);
     return createIntakeRequest(tx, scope, {
-      title: "Brand intake", clientLabel: "Controlled client",
+      title: "Brand intake",
+      clientLabel: "Controlled client",
       items: [{ label: "Brief", kind: "text" }],
       linkLifetimeDays: 7,
     });
@@ -86,7 +97,8 @@ test("viewer cannot create or revoke intake requests", async () => {
   const f = fake("viewer");
   await assert.rejects(
     withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
-      revokeIntakeRequest(tx, scope, requestId)),
+      revokeIntakeRequest(tx, scope, requestId),
+    ),
     /tenant_role_forbidden/,
   );
   assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
@@ -97,9 +109,12 @@ test("review uses tenant-scoped CAS and rolls back on competing decision", async
   await assert.rejects(
     withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
       reviewIntakeItem(tx, scope, {
-        requestId, itemId: "db7dd44e-5c06-4261-aa92-df87e7c6689d",
-        decision: "rejected", reason: "Please update the asset",
-      })),
+        requestId,
+        itemId: "db7dd44e-5c06-4261-aa92-df87e7c6689d",
+        decision: "rejected",
+        reason: "Please update the asset",
+      }),
+    ),
     /review_conflict_or_missing/,
   );
   assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
