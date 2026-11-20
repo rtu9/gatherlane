@@ -58,14 +58,14 @@ INSERT INTO audit_events(tenant_id,event_type,entity_type,entity_id,actor_av_sub
  VALUES ('11111111-1111-4111-8111-111111111111','new.event','test',gen_random_uuid(),'av:a','auth:a');
 INSERT INTO tenant_auth_members(tenant_id,auth_user_id,role)
  VALUES ('11111111-1111-4111-8111-111111111111','auth:a','admin');
-DO $ BEGIN
+DO $membership$ BEGIN
  IF (SELECT count(*) FROM tenant_auth_members)<>1 THEN RAISE EXCEPTION 'Better Auth membership isolation'; END IF;
  BEGIN
   INSERT INTO tenant_auth_members(tenant_id,auth_user_id,role)
    VALUES ('22222222-2222-4222-8222-222222222222','cross:tenant','owner');
   RAISE EXCEPTION 'cross-tenant Better Auth membership write allowed';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $;
+END $membership$;
 INSERT INTO delivery_outbox(tenant_id,idempotency_key,event_type,payload)
  VALUES ('11111111-1111-4111-8111-111111111111','retry-key','test','{}');
 INSERT INTO delivery_outbox(tenant_id,idempotency_key,event_type,payload)
