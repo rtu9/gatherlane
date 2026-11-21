@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { Shell, Panel, Field, Status, input, button, subtle, colors } from "../../components/Design";
+
+type Item = { id: string; label: string; type: string; status: string; rejection: string };
+type RequestSummary = {
+  id: string; title: string; client: string; expiresAt: string;
+  revokedAt: string | null; items: Item[];
+};
+type Dashboard = {
+  requests: RequestSummary[];
+  stats: { requests: number; approved: number };
+  hasMore: boolean;
+  role: "owner" | "admin" | "reviewer" | "viewer";
+};
+type CreatedCapability = { id: string; token: string; expiresAt: string };
+
+/**
+ * No demo secret or reusable link is stored in browser storage. The server
+ * verifies the Better Auth session cookie, membership and RLS tenant scope.
+ */
+export default function Workspace() {
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [message, setMessage] = useState("Loading your workspace...");
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [clientLabel, setClientLabel] = useState("");
+  const [itemsText, setItemsText] = useState("Brief|text\nWebsite|url");
+  const [capability, setCapability] = useState<CreatedCapability | null>(null);
+  const [reason, setReason] = useState<Record<string, string>>({});
+
+  async function api<T>(path: string, data?: unknown): Promise<T> {
+    const response = await fetch(path, {
+      method: data === undefined ? "GET" : "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: data === undefined ? {} : { "content-type": "application/json" },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    const result = await response.json() as T & { error?: string };
+    if (!response.ok) throw new Error(
+      response.status === 401 ? "Sign in with your authorized account to continue." :
+      result.error || "Request failed",
+    );
+    return result;
+  }
+
+  async function refresh() {
+    const response = await api<Dashboard>("/api/admin/requests");
+    setDashboard(response);
+    setMessage("");
+  }
+
+  useEffect(() => { void refresh().catch(error => setMessage(error.message)); }, []);
+
+  async function mutation(path: string, payload: unknown, revealCapability = false) {
+    setBusy(true);
+    setCapability(null);
+    try {
+      const result = await api<CreatedCapability | { status: string }>(path, payload);
+      if (revealCapability && "token" in result) setCapability(result);
+      await refresh();
+      setMessage(revealCapability ? "Copy the client link now. It cannot be retrieved later." : "Saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Request failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const items = itemsText.split("\n").filter(Boolean).map(line => {
+      const [label = "", kind = "text"] = line.split("|");
+      return { label: label.trim(), kind: kind.trim() };
+    });
+    void mutation("/api/admin/requests", {
+      title, clientLabel, items, linkLifetimeDays: 14,
+    }, true);
+  }
+
+  const canWrite = dashboard?.role === "owner" || dashboard?.role === "admin";
+  const canReview = canWrite || dashboard?.role === "reviewer";
+
+  return (
+    <Shell
+      brand="gatherlane"
+      kicker="SECURE CLIENT INTAKE"
+      title="Your workspace"
+      description="Tenant-scoped requests, versioned submissions, and controlled approvals."
+    >
+      <Status message={message} />
+      {capability && (
+        <Panel heading="New private client link — copy once">
+          <p style={{ overflowWrap: "anywhere" }}>
+            {typeof window !== "undefined" ? window.location.origin : ""}
+            /request/{encodeURIComponent(capability.token)}
+          </p>
+          <button style={subtle} type="button" onClick={() =>
+            navigator.clipboard.writeText(window.location.origin + "/request/" +
+              encodeURIComponent(capability.token))
+          }>Copy link</button>
+          <button style={subtle} type="button" onClick={() => setCapability(null)}>Dismiss</button>
+        </Panel>
+      )}
+      {dashboard && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
+          {canWrite && (
+            <Panel heading="New request">
+              <form onSubmit={create}>
+                <Field label="Project title">
+                  <input style={input} required minLength={3} maxLength={200}
+                    value={title} onChange={e => setTitle(e.target.value)} />
+                </Field>
+                <Field label="Client name">
+                  <input style={input} required maxLength={200} value={clientLabel}
+                    onChange={e => setClientLabel(e.target.value)} />
+                </Field>
+                <Field label="Requested items (one label|text or label|url per line)">
+                  <textarea style={{ ...input, minHeight: 120 }} value={itemsText}
+                    onChange={e => setItemsText(e.target.value)} />
+                </Field>
+                <button style={button} disabled={busy}>Create private intake link</button>
+              </form>
+            </Panel>
+          )}
+          <Panel heading={"Client requests (" + dashboard.stats.requests + ")"}>
+            {dashboard.hasMore && <p>Displaying the 100 newest requests.</p>}
+            {dashboard.requests.length === 0 && <p>No requests yet.</p>}
+            {dashboard.requests.map(request => (
+              <article key={request.id} style={{
+                borderTop: "1px solid " + colors.border,
+                padding: "16px 0",
+              }}>
+                <strong>{request.title}</strong>
+                <p>{request.client} · {request.revokedAt ? "Revoked" :
+                  "Expires " + new Date(request.expiresAt).toLocaleDateString()}</p>
+                {request.items.map(item => (
+                  <div key={item.id} style={{ padding: "8px 0" }}>
+                    <span>{item.label} · {item.status}</span>
+                    {item.rejection && <p>{item.rejection}</p>}
+                    {canReview && item.status === "submitted" && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        <button style={subtle} disabled={busy}
+                          onClick={() => void mutation(
+                            "/api/admin/requests/" + request.id + "/items/" + item.id + "/review",
+                            { decision: "approved" },
+                          )}>Approve</button>
+                        <input style={{ ...input, maxWidth: 200 }}
+                          aria-label={"Rejection reason for " + item.label}
+                          placeholder="Reason for rejection"
+                          value={reason[item.id] || ""}
+                          onChange={e => setReason(prev => ({ ...prev, [item.id]: e.target.value }))} />
+                        <button style={subtle} disabled={busy || !reason[item.id]?.trim()}
+                          onClick={() => void mutation(
+                            "/api/admin/requests/" + request.id + "/items/" + item.id + "/review",
+                            { decision: "rejected", reason: reason[item.id] },
+                          )}>Request changes</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {canWrite && !request.revokedAt && (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button style={subtle} disabled={busy}
+                      onClick={() => void mutation(
+                        "/api/admin/requests/" + request.id + "/renew",
+                        { linkLifetimeDays: 14 }, true,
+                      )}>Rotate client link</button>
+                    <button style={subtle} disabled={busy}
+                      onClick={() => void mutation(
+                        "/api/admin/requests/" + request.id + "/revoke", {},
+                      )}>Revoke</button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </Panel>
+        </div>
+      )}
+    </Shell>
+  );
+}
