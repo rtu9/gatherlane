@@ -131,6 +131,15 @@ export default function Workspace() {
               </form>
             </Panel>
           )}
+          <>
+          {canWrite && (
+            <Panel heading="Optional email notices">
+              <p>Send queued client status notices to opted-in addresses. Private links and files are never emailed automatically.</p>
+              <button style={button} disabled={busy} onClick={() =>
+                void mutation("/api/admin/notifications/dispatch", { limit: 5 })
+              }>Send pending notices</button>
+            </Panel>
+          )}
           <Panel heading={"Client requests (" + dashboard.stats.requests + ")"}>
             {dashboard.hasMore && <p>Displaying the 100 newest requests.</p>}
             {dashboard.requests.length === 0 && <p>No requests yet.</p>}
@@ -183,6 +192,7 @@ export default function Workspace() {
               </article>
             ))}
           </Panel>
+          </>
         </div>
       )}
     </Shell>

@@ -2,6 +2,8 @@ import { body, HttpError, json, requireOrigin } from "./shared.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { requireTenantRole } from "./better-auth-tenant.ts";
 import type { PrivateObjectStorage } from "./s3-private-storage.ts";
+import type { TransactionalEmail } from "./resend-mail.ts";
+import { dispatchTenantNotifications } from "./notification-dispatch.ts";
 import {
   createIntakeRequest,
   renewIntakeRequestLink,
@@ -110,6 +112,7 @@ export function createAdminIntakeHandler(
   pool: SqlPool,
   verifySession: VerifyBetterAuthSession,
   storage?: PrivateObjectStorage,
+  mail?: TransactionalEmail,
 ): (request: Request) => Promise<Response> {
   return async function adminIntakeHandler(request: Request): Promise<Response> {
     try {
@@ -127,6 +130,19 @@ export function createAdminIntakeHandler(
       const identity = await verifySession(request);
       if (!identity) return json({ error: "unauthorized" }, 401);
 
+      if (path === "/api/admin/notifications/dispatch" && request.method === "POST") {
+        if (!mail) return json({ error: "notification_delivery_not_configured" }, 503);
+        const payload = await body(request, 256);
+        const limit = payload.limit ?? 5;
+        if (!Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > 10)
+          return json({ error: "invalid_notification_batch" }, 422);
+        const result = await withBetterAuthTenantTransaction(
+          pool, identity, (client, scope) => dispatchTenantNotifications(
+            client, scope, mail, limit as number,
+          ),
+        );
+        return json(result);
+      }
       if (path === "/api/admin/requests" && request.method === "GET") {
         return json(await withBetterAuthTenantTransaction(
           pool, identity, listTenantIntakeRequests,
@@ -232,6 +248,8 @@ export function createAdminIntakeHandler(
           invalid_intake_item: 422,
           invalid_intake_request: 422,
           invalid_intake_client_email: 422,
+          invalid_notification_payload: 422,
+          invalid_delivery_settings: 422,
           invalid_review_decision: 422,
           request_missing_or_revoked: 409,
           review_conflict_or_missing: 409,

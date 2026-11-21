@@ -7,6 +7,7 @@ import { createPublicIntakeHandler } from "./public-intake-api.ts";
 import { json } from "./shared.ts";
 import type { PrivateObjectStorage } from "./s3-private-storage.ts";
 import type { MalwareScanner } from "./private-upload.ts";
+import type { TransactionalEmail } from "./resend-mail.ts";
 
 /**
  * The rate limiter MUST be implemented by an authorized production ingress
@@ -18,6 +19,7 @@ export interface ProductionIntakeServices {
   auth: BetterAuthServerSessionPort;
   storage?: PrivateObjectStorage;
   scanner?: MalwareScanner;
+  mail?: TransactionalEmail;
   allowPublicRequest: (input: {
     request: Request;
     capabilityHash: string;
@@ -27,7 +29,8 @@ export interface ProductionIntakeServices {
 
 export function createProductionIntakeRouter(services: ProductionIntakeServices) {
   const admin = createAdminIntakeHandler(
-    services.pool, createBetterAuthSessionVerifier(services.auth), services.storage,
+    services.pool, createBetterAuthSessionVerifier(services.auth),
+    services.storage, services.mail,
   );
   const publicIntake = createPublicIntakeHandler(services.pool, services.storage, services.scanner);
 

@@ -5,6 +5,7 @@ import { createProductionIntakeRouter } from "./production-router.ts";
 import { json } from "./shared.ts";
 import { createClamAvScanner } from "./clamav.ts";
 import { createS3PrivateStorage } from "./s3-private-storage.ts";
+import { createResendMailAdapter } from "./resend-mail.ts";
 
 let deployed: ReturnType<typeof createProductionIntakeRouter> | null = null;
 
@@ -51,10 +52,18 @@ export async function handleProductionRequest(request: Request): Promise<Respons
         ...(storageEnv.sessionToken ? { sessionToken: storageEnv.sessionToken } : {}),
       }) : undefined;
       const scanner = storage ? createClamAvScanner(storageEnv.scanSocket!) : undefined;
+      const enabled = process.env.NOTIFICATION_DELIVERY_ENABLED === "true";
+      if (enabled && (!process.env.RESEND_API_KEY || !process.env.NOTIFICATION_FROM))
+        return json({ error: "notification_delivery_not_configured" }, 503);
+      const mail = enabled ? createResendMailAdapter({
+        apiKey: process.env.RESEND_API_KEY!,
+        from: process.env.NOTIFICATION_FROM!,
+      }) : undefined;
       deployed = createProductionIntakeRouter({
         pool, auth, allowPublicRequest,
         ...(storage ? { storage } : {}),
         ...(scanner ? { scanner } : {}),
+        ...(mail ? { mail } : {}),
       });
     } catch {
       return json({ error: "production_services_not_configured" }, 503);
