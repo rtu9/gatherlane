@@ -124,6 +124,30 @@ test("viewer cannot renew a public capability or update its hash", async () => {
   assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
 });
 
+test("link renewal never returns a token if the scoped request is missing or revoked", async () => {
+  const f = fake("owner", { conflict: true });
+  await assert.rejects(
+    withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
+      renewIntakeRequestLink(tx, scope, requestId, 7),
+    ),
+    /request_missing_or_revoked/,
+  );
+  assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
+  assert.ok(!f.calls.some((entry) => entry.sql.includes("'request.link_renewed'")));
+});
+
+test("invalid link duration cannot modify an existing capability", async () => {
+  const f = fake("owner");
+  await assert.rejects(
+    withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
+      renewIntakeRequestLink(tx, scope, requestId, 31),
+    ),
+    /invalid_intake_request/,
+  );
+  assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
+  assert.ok(!f.calls.some((entry) => entry.sql.includes("SET link_sha256 = $1")));
+});
+
 test("missing tenant membership denies every write and rolls back", async () => {
   const f = fake(null);
   await assert.rejects(
