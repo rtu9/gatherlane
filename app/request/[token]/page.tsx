@@ -34,7 +34,7 @@ export default function Page() {
       if (item.type === "file") {
         const file = files[item.id];
         if (!file) throw Error("Select file");
-        if (file.size > 1_000_000) throw Error("Demo file maximum 1 MB");
+        if (file.size > 1_000_000) throw Error("Maximum private file size: 1 MB");
         const base64 = await new Promise<string>((ok, bad) => {
           const reader = new FileReader();
           reader.onload = () => ok(String(reader.result).split(",")[1] || "");
@@ -85,9 +85,7 @@ export default function Page() {
               {["pending", "rejected"].includes(i.status) && (
                 <>
                   <Field label="Your submission">
-                    {i.type === "file" && process.env.NODE_ENV === "production" ? (
-                      <p>Secure file uploads are unavailable until private object storage and scanning are configured.</p>
-                    ) : i.type === "file" ? (
+                    {i.type === "file" ? (
                       <input
                         type="file"
                         accept=".txt,.pdf,.png,.jpg,.jpeg"
@@ -103,9 +101,7 @@ export default function Page() {
                       />
                     )}
                   </Field>
-                  <button style={button}
-                    disabled={i.type === "file" && process.env.NODE_ENV === "production"}
-                    onClick={() => submit(i)}>
+                  <button style={button} onClick={() => submit(i)}>
                     Submit
                   </button>
                 </>

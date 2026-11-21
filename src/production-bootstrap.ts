@@ -3,6 +3,8 @@ import { createPostgresPublicLimiter } from "./public-rate-limit.ts";
 import { getProductionSqlPool } from "./pg-runtime.ts";
 import { createProductionIntakeRouter } from "./production-router.ts";
 import { json } from "./shared.ts";
+import { createClamAvScanner } from "./clamav.ts";
+import { createS3PrivateStorage } from "./s3-private-storage.ts";
 
 let deployed: ReturnType<typeof createProductionIntakeRouter> | null = null;
 
@@ -24,7 +26,36 @@ export async function handleProductionRequest(request: Request): Promise<Respons
       const pool = getProductionSqlPool();
       const auth = createRemoteBetterAuthPort({ origin: authOrigin });
       const allowPublicRequest = createPostgresPublicLimiter(pool);
-      deployed = createProductionIntakeRouter({ pool, auth, allowPublicRequest });
+      const storageEnv = {
+        endpoint: process.env.PRIVATE_S3_ENDPOINT,
+        region: process.env.PRIVATE_S3_REGION,
+        bucket: process.env.PRIVATE_S3_BUCKET,
+        accessKeyId: process.env.PRIVATE_S3_ACCESS_KEY_ID,
+        secretAccessKey: process.env.PRIVATE_S3_SECRET_ACCESS_KEY,
+        sessionToken: process.env.PRIVATE_S3_SESSION_TOKEN,
+        scanSocket: process.env.CLAMAV_SOCKET_PATH,
+      };
+      const supplied = Object.values(storageEnv).filter(Boolean).length;
+      const required = [
+        storageEnv.endpoint, storageEnv.region, storageEnv.bucket,
+        storageEnv.accessKeyId, storageEnv.secretAccessKey, storageEnv.scanSocket,
+      ];
+      if (supplied && required.some(value => !value))
+        return json({ error: "private_storage_incompletely_configured" }, 503);
+      const storage = required.every(Boolean) ? createS3PrivateStorage({
+        endpoint: storageEnv.endpoint!,
+        region: storageEnv.region!,
+        bucket: storageEnv.bucket!,
+        accessKeyId: storageEnv.accessKeyId!,
+        secretAccessKey: storageEnv.secretAccessKey!,
+        ...(storageEnv.sessionToken ? { sessionToken: storageEnv.sessionToken } : {}),
+      }) : undefined;
+      const scanner = storage ? createClamAvScanner(storageEnv.scanSocket!) : undefined;
+      deployed = createProductionIntakeRouter({
+        pool, auth, allowPublicRequest,
+        ...(storage ? { storage } : {}),
+        ...(scanner ? { scanner } : {}),
+      });
     } catch {
       return json({ error: "production_services_not_configured" }, 503);
     }

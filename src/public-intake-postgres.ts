@@ -190,3 +190,56 @@ export async function submitPublicIntakeText(
   );
   return { id: itemId, status: "submitted", revision };
 }
+
+/**
+ * Versioned private file submission. Caller must first verify the capability,
+ * scan the bytes and durably write an encrypted private object. RLS and a
+ * locked intake item prevent cross-tenant or concurrent version overwrites.
+ */
+export async function submitPublicIntakeFile(
+  client: SqlClient,
+  scope: PublicIntakeScope,
+  itemId: string,
+  uploaded: { objectKey: string; sha256: Buffer; byteLength: number },
+): Promise<{ id: string; status: "submitted"; revision: number }> {
+  if (!UUID.test(itemId) || typeof uploaded.objectKey !== "string" ||
+      uploaded.objectKey.length > 300 ||
+      !Buffer.isBuffer(uploaded.sha256) || uploaded.sha256.length !== 32 ||
+      !Number.isSafeInteger(uploaded.byteLength) ||
+      uploaded.byteLength < 1 || uploaded.byteLength > 1_000_000)
+    throw new Error("invalid_private_file_metadata");
+  const selected = (await client.query(
+    `SELECT kind, state FROM intake_items
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid
+       AND request_id = $1 AND id = $2 FOR UPDATE`,
+    [scope.requestId, itemId],
+  )) as SqlRows<{ kind: PublicItem["kind"]; state: PublicItem["state"] }>;
+  const item = selected.rows[0];
+  if (!item) throw new Error("intake_item_not_found");
+  if (item.kind !== "file") throw new Error("intake_item_type_mismatch");
+  if (item.state !== "pending" && item.state !== "rejected")
+    throw new Error("intake_item_not_editable");
+  const updated = (await client.query(
+    `UPDATE intake_items SET state='submitted', revision=revision+1,
+       rejection_reason=NULL, approved_by=NULL, approved_at=NULL
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid AND request_id = $1
+       AND id = $2 AND state IN ('pending', 'rejected')
+     RETURNING revision`,
+    [scope.requestId, itemId],
+  )) as SqlRows<{ revision: number }>;
+  const revision = updated.rows[0]?.revision;
+  if (revision === undefined) throw new Error("intake_concurrent_submission");
+  await client.query(
+    `INSERT INTO intake_submissions
+      (tenant_id,item_id,revision,object_key,object_sha256,byte_length)
+     VALUES(current_setting('app.tenant_id')::uuid,$1,$2,$3,$4,$5)`,
+    [itemId, revision, uploaded.objectKey, uploaded.sha256, uploaded.byteLength],
+  );
+  await client.query(
+    `INSERT INTO audit_events(tenant_id,event_type,entity_type,entity_id)
+     VALUES(current_setting('app.tenant_id')::uuid,'item.submitted','intake_item',$1)`,
+    [itemId],
+  );
+  return { id: itemId, status: "submitted", revision };
+}
+

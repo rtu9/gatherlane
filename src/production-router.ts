@@ -5,6 +5,8 @@ import { createBetterAuthSessionVerifier } from "./better-auth-session.ts";
 import { createAdminIntakeHandler } from "./admin-intake-api.ts";
 import { createPublicIntakeHandler } from "./public-intake-api.ts";
 import { json } from "./shared.ts";
+import type { PrivateObjectStorage } from "./s3-private-storage.ts";
+import type { MalwareScanner } from "./private-upload.ts";
 
 /**
  * The rate limiter MUST be implemented by an authorized production ingress
@@ -14,6 +16,8 @@ import { json } from "./shared.ts";
 export interface ProductionIntakeServices {
   pool: SqlPool;
   auth: BetterAuthServerSessionPort;
+  storage?: PrivateObjectStorage;
+  scanner?: MalwareScanner;
   allowPublicRequest: (input: {
     request: Request;
     capabilityHash: string;
@@ -25,7 +29,7 @@ export function createProductionIntakeRouter(services: ProductionIntakeServices)
   const admin = createAdminIntakeHandler(
     services.pool, createBetterAuthSessionVerifier(services.auth),
   );
-  const publicIntake = createPublicIntakeHandler(services.pool);
+  const publicIntake = createPublicIntakeHandler(services.pool, services.storage, services.scanner);
 
   return async function route(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;

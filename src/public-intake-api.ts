@@ -1,7 +1,12 @@
 import { body, HttpError, json, requireOrigin } from "./shared.ts";
+import { randomUUID } from "node:crypto";
+import type { MalwareScanner } from "./private-upload.ts";
+import { verifyPrivateUpload } from "./private-upload.ts";
+import type { PrivateObjectStorage } from "./s3-private-storage.ts";
 import {
   readPublicIntake,
   submitPublicIntakeText,
+  submitPublicIntakeFile,
   withPublicIntakeTransaction,
 } from "./public-intake-postgres.ts";
 import type { SqlPool } from "./tenant-transaction.ts";
@@ -14,7 +19,11 @@ import type { SqlPool } from "./tenant-transaction.ts";
  * distributed abuse limits at its ingress. This is NOT wired to demo routes;
  * the existing production 503 remains until that deployment is verified.
  */
-export function createPublicIntakeHandler(pool: SqlPool): (request: Request) => Promise<Response> {
+export function createPublicIntakeHandler(
+  pool: SqlPool,
+  storage?: PrivateObjectStorage,
+  scanner?: MalwareScanner,
+): (request: Request) => Promise<Response> {
   return async function publicIntakeHandler(request: Request): Promise<Response> {
     try {
       requireOrigin(request);
@@ -26,14 +35,42 @@ export function createPublicIntakeHandler(pool: SqlPool): (request: Request) => 
         return json(data);
       }
       if (submit && request.method === "POST") {
-        // JSON-only and bounded input: no public file ingestion or implicit
-        // HTML form parsing. SQL verifies capability proof and tenant scope.
-        const payload = await body(request, 4096);
-        const answer = payload.answer;
+        // JSON-only bounded uploads. Never accept browser-supplied object
+        // keys, tenant IDs, scan verdicts, file metadata or media types.
+        const payload = await body(request, 1_400_000);
+        const fileName = payload.name;
+        const encoded = payload.base64;
+        if (fileName !== undefined || encoded !== undefined) {
+          if (!storage || !scanner) throw new Error("private_file_storage_not_configured");
+          if (typeof fileName !== "string" || typeof encoded !== "string" ||
+              encoded.length < 4 || encoded.length > 1_333_336 ||
+              !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
+            throw new Error("invalid_private_file_encoding");
+          const bytes = Buffer.from(encoded, "base64");
+          if (bytes.toString("base64") !== encoded)
+            throw new Error("invalid_private_file_encoding");
+          // Verify token expiry/revocation before touching the scanner or S3.
+          const result = await withPublicIntakeTransaction(
+            pool, submit[1]!, async (client, scope) => {
+              const verified = await verifyPrivateUpload(fileName, bytes, scanner);
+              const key = [scope.tenantId, scope.requestId, submit[2]!, randomUUID()].join("/");
+              await storage.put(key, verified);
+              try {
+                return await submitPublicIntakeFile(client, scope, submit[2]!, {
+                  objectKey: key, sha256: verified.sha256, byteLength: verified.byteLength,
+                });
+              } catch (error) {
+                try { await storage.delete(key); }
+                catch { throw new Error("private_file_cleanup_failed"); }
+                throw error;
+              }
+            },
+          );
+          return json(result);
+        }
         const result = await withPublicIntakeTransaction(
-          pool,
-          submit[1]!,
-          (client, scope) => submitPublicIntakeText(client, scope, submit[2]!, answer),
+          pool, submit[1]!,
+          (client, scope) => submitPublicIntakeText(client, scope, submit[2]!, payload.answer),
         );
         return json(result);
       }
@@ -52,6 +89,15 @@ export function createPublicIntakeHandler(pool: SqlPool): (request: Request) => 
           intake_item_not_editable: 409,
           intake_concurrent_submission: 409,
           private_file_storage_not_configured: 503,
+          private_file_cleanup_failed: 503,
+          private_storage_write_failed: 503,
+          private_upload_malware_scan_failed: 422,
+          private_upload_type_not_supported: 422,
+          invalid_private_file_encoding: 422,
+          invalid_private_file_name: 422,
+          invalid_private_file_size: 413,
+          invalid_private_file_metadata: 422,
+          intake_item_type_mismatch: 422,
         };
         const code = error.message;
         if (Object.hasOwn(status, code)) return json({ error: code }, status[code]!);
