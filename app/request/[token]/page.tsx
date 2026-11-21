@@ -69,7 +69,7 @@ export default function Page() {
       description={
         data
           ? "For " + data.client + " · expires " + new Date(data.expiresAt).toLocaleString()
-          : "A short-lived private test request."
+          : "A private intake link. Submissions are available only while this link is active."
       }
     >
       <Status message={message} />

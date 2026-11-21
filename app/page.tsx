@@ -12,7 +12,7 @@ type Intake = {
   items: Item[];
 };
 type View = { requests: Intake[]; stats: { requests: number; approved: number } };
-export default function Page() {
+function DemoPage() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [key, setKey] = useState(""),
@@ -200,4 +200,32 @@ export default function Page() {
       )}
     </Shell>
   );
+}
+
+function ProductionLanding() {
+  return (
+    <Shell
+      brand="gatherlane"
+      kicker="PRIVATE CLIENT INTAKE"
+      title="Collect what you need. Review with confidence."
+      description="Organize client requests and approve submissions with tenant-scoped access."
+    >
+      <Panel heading="Client intake workspace">
+        <p style={{ color: colors.muted }}>
+          Secure request links, clear review states, and controlled access for your team.
+        </p>
+        <a href="/workspace" style={button}>Open your workspace</a>
+        <p style={{ color: colors.muted, marginTop: 16 }}>
+          Sign-in and secure storage must be configured by the service operator.
+        </p>
+      </Panel>
+    </Shell>
+  );
+}
+
+/** Never show the development admin-key flow in a production build. */
+export default function Page() {
+  return process.env.NODE_ENV === "production"
+    ? <ProductionLanding />
+    : <DemoPage />;
 }
