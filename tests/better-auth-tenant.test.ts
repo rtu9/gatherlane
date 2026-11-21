@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { withBetterAuthTenantTransaction } from "../src/better-auth-tenant.ts";
 import {
   createIntakeRequest,
+  renewIntakeRequestLink,
   reviewIntakeItem,
   revokeIntakeRequest,
 } from "../src/intake-postgres.ts";
@@ -81,6 +83,45 @@ test("tenant membership is read under transaction-local RLS and commits", async 
   assert.notEqual(insert.args?.[2], out.token);
   assert.equal(f.calls.at(-1)?.sql, "COMMIT");
   assert.equal(f.releases, 1);
+});
+
+
+test("owner rotates an intake capability and the database stores only its new hash", async () => {
+  const f = fake("owner");
+  const original = await withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
+    createIntakeRequest(tx, scope, {
+      title: "Brand intake", clientLabel: "Test client",
+      items: [{ label: "Asset", kind: "text" }], linkLifetimeDays: 7,
+    }),
+  );
+  const rotated = await withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
+    renewIntakeRequestLink(tx, scope, requestId, 14),
+  );
+  assert.equal(rotated.id, original.id);
+  assert.notEqual(rotated.token, original.token);
+  const change = f.calls.find((entry) => entry.sql.includes("SET link_sha256 = $1"));
+  assert.ok(change);
+  assert.ok(change.sql.includes("link_revoked_at IS NULL"));
+  assert.ok(change.sql.includes("current_setting('app.tenant_id')"));
+  assert.equal(Buffer.isBuffer(change.args?.[0]), true);
+  assert.deepEqual(
+    change.args?.[0],
+    createHash("sha256").update(rotated.token).digest(),
+  );
+  assert.equal(change.args?.[2], requestId);
+  assert.ok(f.calls.some((entry) => entry.sql.includes("'request.link_renewed'")));
+});
+
+test("viewer cannot renew a public capability or update its hash", async () => {
+  const f = fake("viewer");
+  await assert.rejects(
+    withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
+      renewIntakeRequestLink(tx, scope, requestId, 7),
+    ),
+    /tenant_role_forbidden/,
+  );
+  assert.ok(!f.calls.some((entry) => entry.sql.includes("SET link_sha256 = $1")));
+  assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
 });
 
 test("missing tenant membership denies every write and rolls back", async () => {

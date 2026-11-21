@@ -17,6 +17,23 @@ export interface CreatedIntakeRequest {
   expiresAt: string;
 }
 const KINDS = new Set<ItemKind>(["text", "url", "file"]);
+function issueCapability(tenantId: string, lifetimeDays: number): {
+  token: string;
+  tokenHash: Buffer;
+  expiresAt: Date;
+} {
+  if (!Number.isInteger(lifetimeDays) || lifetimeDays < 1 || lifetimeDays > 30)
+    throw new Error("invalid_intake_request");
+  // Return the bearer capability only to the caller. PostgreSQL stores only
+  // its hash, so renewal immediately invalidates the old bearer link.
+  const token = tenantId + "." + randomBytes(32).toString("base64url");
+  return {
+    token,
+    tokenHash: createHash("sha256").update(token).digest(),
+    expiresAt: new Date(Date.now() + lifetimeDays * 86_400_000),
+  };
+}
+
 
 function requiredText(value: string, min: number, max: number): string {
   if (typeof value !== "string") throw new Error("invalid_intake_text");
@@ -56,9 +73,7 @@ export async function createIntakeRequest(
   // The tenant ID is an untrusted routing hint, NOT authorization. The
   // capability is valid only after a tenant-scoped hash/expiry/revocation
   // lookup in withPublicIntakeTransaction.
-  const token = scope.tenantId + "." + randomBytes(32).toString("base64url");
-  const tokenHash = createHash("sha256").update(token).digest();
-  const expiresAt = new Date(Date.now() + input.linkLifetimeDays * 86_400_000);
+  const { token, tokenHash, expiresAt } = issueCapability(scope.tenantId, input.linkLifetimeDays);
   const created = (await client.query(
     `INSERT INTO intake_requests
       (tenant_id, title, client_label, link_sha256, link_expires_at)
@@ -80,6 +95,40 @@ export async function createIntakeRequest(
     `INSERT INTO audit_events
       (tenant_id, actor_auth_user_id, event_type, entity_type, entity_id)
       VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.created', 'intake_request', $2)`,
+    [scope.authUserId, id],
+  );
+  return { id, token, expiresAt: expiresAt.toISOString() };
+}
+
+
+/**
+ * Rotate a live request's public capability without changing its items,
+ * submissions, or audit history. Revoked requests cannot be silently
+ * reactivated: owners must create a new request for a new authorization.
+ * Must run inside the authorized tenant SQL transaction.
+ */
+export async function renewIntakeRequestLink(
+  client: SqlClient,
+  scope: TenantScope,
+  requestId: string,
+  lifetimeDays: number,
+): Promise<CreatedIntakeRequest> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  const { token, tokenHash, expiresAt } = issueCapability(scope.tenantId, lifetimeDays);
+  const changed = (await client.query(
+    `UPDATE intake_requests
+     SET link_sha256 = $1, link_expires_at = $2
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid
+       AND id = $3 AND link_revoked_at IS NULL
+     RETURNING id`,
+    [tokenHash, expiresAt, requestId],
+  )) as SqlResult<{ id: string }>;
+  const id = changed.rows[0]?.id;
+  if (!id) throw new Error("request_missing_or_revoked");
+  await client.query(
+    `INSERT INTO audit_events
+      (tenant_id, actor_auth_user_id, event_type, entity_type, entity_id)
+      VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.link_renewed', 'intake_request', $2)`,
     [scope.authUserId, id],
   );
   return { id, token, expiresAt: expiresAt.toISOString() };
