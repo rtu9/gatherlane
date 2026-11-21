@@ -42,7 +42,12 @@ export default function Page() {
           reader.readAsDataURL(file);
         });
         payload = { name: file.name, base64 };
-      } else payload = { value: answers[item.id] || "" };
+      } else {
+        const answer = answers[item.id] || "";
+        // The production SQL handler accepts 'answer'; the isolated demo
+        // remains compatible with its historical 'value' field.
+        payload = { answer, value: answer };
+      }
       const r = await fetch(endpoint + "/items/" + item.id + "/submit", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -80,7 +85,9 @@ export default function Page() {
               {["pending", "rejected"].includes(i.status) && (
                 <>
                   <Field label="Your submission">
-                    {i.type === "file" ? (
+                    {i.type === "file" && process.env.NODE_ENV === "production" ? (
+                      <p>Secure file uploads are unavailable until private object storage and scanning are configured.</p>
+                    ) : i.type === "file" ? (
                       <input
                         type="file"
                         accept=".txt,.pdf,.png,.jpg,.jpeg"
@@ -96,7 +103,9 @@ export default function Page() {
                       />
                     )}
                   </Field>
-                  <button style={button} onClick={() => submit(i)}>
+                  <button style={button}
+                    disabled={i.type === "file" && process.env.NODE_ENV === "production"}
+                    onClick={() => submit(i)}>
                     Submit
                   </button>
                 </>
