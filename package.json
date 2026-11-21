@@ -11,12 +11,13 @@
     "check:types": "tsc -p tsconfig.json --noEmit",
     "check:manifests": "node --experimental-strip-types scripts/check-manifests.ts",
     "check": "vp check",
-    "check:local": "npm test && npm run check:manifests",
+    "check:local": "npm run check:typescript && npm test && npm run check:manifests",
     "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:runtime": "node --experimental-strip-types scripts/check-runtime.ts",
-    "test:db": "node --experimental-strip-types scripts/check-postgres.ts"
+    "test:db": "node --experimental-strip-types scripts/check-postgres.ts",
+    "check:typescript": "node --experimental-strip-types scripts/check-typescript-only.ts"
   },
   "dependencies": {
     "react": "19.3.1",
