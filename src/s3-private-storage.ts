@@ -15,7 +15,8 @@ export interface S3Credentials {
   fetchImpl?: typeof fetch;
   now?: () => Date;
 }
-const validKey = /^(?:[0-9a-f]{8}-){4}[0-9a-f]{12}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/i;
+const UUID_COMPONENT = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+const validKey = new RegExp("^" + UUID_COMPONENT + "(?:/" + UUID_COMPONENT + "){3}$", "i");
 function sha(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
