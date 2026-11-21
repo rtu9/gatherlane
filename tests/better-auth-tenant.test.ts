@@ -187,3 +187,19 @@ test("review uses tenant-scoped CAS and rolls back on competing decision", async
   assert.ok(update?.sql.includes("current_setting('app.tenant_id')"));
   assert.ok(update?.sql.includes("state = 'submitted'"));
 });
+
+test("transactional intake events never persist the reusable bearer token", async () => {
+  const f = fake("owner");
+  const created = await withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
+    createIntakeRequest(tx, scope, {
+      title: "Client intake", clientLabel: "Client",
+      items: [{ label: "Brief", kind: "text" }], linkLifetimeDays: 7,
+    }),
+  );
+  const notification = f.calls.find(entry => entry.sql.includes("INSERT INTO delivery_outbox"));
+  assert.ok(notification);
+  assert.ok(notification.sql.includes("current_setting('app.tenant_id')"));
+  assert.ok(notification.sql.includes("ON CONFLICT (tenant_id, idempotency_key) DO NOTHING"));
+  assert.deepEqual(JSON.parse(String(notification.args?.[2])), { entityId: requestId });
+  assert.ok(!JSON.stringify(notification.args).includes(created.token));
+});

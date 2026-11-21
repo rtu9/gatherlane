@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { SqlClient } from "./tenant-transaction.ts";
 import { requireTenantRole, type TenantScope } from "./better-auth-tenant.ts";
 
@@ -17,6 +17,24 @@ export interface CreatedIntakeRequest {
   expiresAt: string;
 }
 const KINDS = new Set<ItemKind>(["text", "url", "file"]);
+/**
+ * Atomic event-only outbox: never store reusable public tokens, private text,
+ * customer files or email addresses in the delivery payload.
+ */
+async function queueIntakeEvent(
+  client: SqlClient,
+  eventType: string,
+  entityId: string,
+  idempotencyKey: string,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO delivery_outbox (tenant_id, idempotency_key, event_type, payload)
+     VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3::jsonb)
+     ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+    [idempotencyKey, eventType, JSON.stringify({ entityId })],
+  );
+}
+
 function issueCapability(tenantId: string, lifetimeDays: number): {
   token: string;
   tokenHash: Buffer;
@@ -97,6 +115,7 @@ export async function createIntakeRequest(
       VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.created', 'intake_request', $2)`,
     [scope.authUserId, id],
   );
+  await queueIntakeEvent(client, "intake.request_created", id, "request.created:" + id);
   return { id, token, expiresAt: expiresAt.toISOString() };
 }
 
@@ -131,6 +150,8 @@ export async function renewIntakeRequestLink(
       VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.link_renewed', 'intake_request', $2)`,
     [scope.authUserId, id],
   );
+  await queueIntakeEvent(client, "intake.link_renewed", id,
+    "request.link_renewed:" + id + ":" + randomUUID());
   return { id, token, expiresAt: expiresAt.toISOString() };
 }
 
@@ -159,6 +180,8 @@ export async function reviewIntakeItem(
       VALUES (current_setting('app.tenant_id')::uuid, $1, $2, 'intake_item', $3)`,
     [scope.authUserId, "item." + input.decision, input.itemId],
   );
+  await queueIntakeEvent(client, "intake.item_reviewed", input.itemId,
+    "item.reviewed:" + input.itemId + ":" + randomUUID());
 }
 
 export async function revokeIntakeRequest(
@@ -181,4 +204,5 @@ export async function revokeIntakeRequest(
       VALUES (current_setting('app.tenant_id')::uuid, $1, 'request.revoked', 'intake_request', $2)`,
     [scope.authUserId, id],
   );
+  await queueIntakeEvent(client, "intake.link_revoked", id, "request.revoked:" + id);
 }
