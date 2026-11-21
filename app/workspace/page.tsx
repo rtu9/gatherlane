@@ -26,6 +26,7 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [clientLabel, setClientLabel] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
   const [itemsText, setItemsText] = useState("Brief|text\nWebsite|url");
   const [capability, setCapability] = useState<CreatedCapability | null>(null);
   const [reason, setReason] = useState<Record<string, string>>({});
@@ -76,7 +77,7 @@ export default function Workspace() {
       return { label: label.trim(), kind: kind.trim() };
     });
     void mutation("/api/admin/requests", {
-      title, clientLabel, items, linkLifetimeDays: 14,
+      title, clientLabel, clientEmail, items, linkLifetimeDays: 14,
     }, true);
   }
 
@@ -117,7 +118,12 @@ export default function Workspace() {
                   <input style={input} required maxLength={200} value={clientLabel}
                     onChange={e => setClientLabel(e.target.value)} />
                 </Field>
-                <Field label="Requested items (one label|text or label|url per line)">
+                <Field label="Client notification email (optional)">
+                  <input style={input} type="email" maxLength={254}
+                    value={clientEmail} onChange={e => setClientEmail(e.target.value)}
+                    placeholder="client@example.com" />
+                </Field>
+                <Field label="Requested items (one label|text, label|url or label|file per line)">
                   <textarea style={{ ...input, minHeight: 120 }} value={itemsText}
                     onChange={e => setItemsText(e.target.value)} />
                 </Field>

@@ -93,6 +93,7 @@ function newRequestPayload(payload: Record<string, unknown>): NewIntakeRequest {
   return {
     title: payload.title as string,
     clientLabel: payload.clientLabel as string,
+    clientEmail: payload.clientEmail as string | undefined,
     items: payload.items as NewIntakeRequest["items"],
     linkLifetimeDays: payload.linkLifetimeDays as number,
   };
@@ -230,6 +231,7 @@ export function createAdminIntakeHandler(
           invalid_intake_text: 422,
           invalid_intake_item: 422,
           invalid_intake_request: 422,
+          invalid_intake_client_email: 422,
           invalid_review_decision: 422,
           request_missing_or_revoked: 409,
           review_conflict_or_missing: 409,

@@ -80,6 +80,24 @@ export async function markDeliverySent(
   if (result.rows.length !== 1) throw new Error("delivery_ack_conflict");
 }
 
+/** Mark events without an opted-in recipient as intentionally skipped. */
+export async function markDeliverySkipped(
+  client: SqlClient, scope: TenantScope,
+  deliveryId: string, attempt: number,
+): Promise<void> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  if (!Number.isSafeInteger(attempt) || attempt < 1)
+    throw new Error("invalid_delivery_attempt");
+  const result = (await client.query(
+    `UPDATE delivery_outbox SET state='dead', leased_until=NULL
+     WHERE tenant_id=current_setting('app.tenant_id')::uuid
+       AND id=$1 AND attempts=$2 AND state='leased'
+     RETURNING id`,
+    [deliveryId, attempt],
+  )) as SqlRows<{ id: string }>;
+  if (result.rows.length !== 1) throw new Error("delivery_ack_conflict");
+}
+
 /** Read stuck leases for human reconciliation without blind delivery retries. */
 export async function listUncertainDeliveries(client: SqlClient, scope: TenantScope) {
   requireTenantRole(scope, ["owner", "admin"]);

@@ -8,6 +8,7 @@ type SqlResult<T> = { rows: T[] };
 export interface NewIntakeRequest {
   title: string;
   clientLabel: string;
+  clientEmail?: string;
   items: Array<{ label: string; kind: ItemKind }>;
   linkLifetimeDays: number;
 }
@@ -74,6 +75,11 @@ export async function createIntakeRequest(
   requireTenantRole(scope, ["owner", "admin"]);
   const title = requiredText(input.title, 3, 200);
   const clientLabel = requiredText(input.clientLabel, 1, 200);
+  const clientEmail = input.clientEmail?.trim().toLowerCase() || null;
+  if (clientEmail && (
+    clientEmail.length > 254 ||
+    !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(clientEmail)
+  )) throw new Error("invalid_intake_client_email");
   if (
     !Array.isArray(input.items) ||
     input.items.length < 1 ||
@@ -94,10 +100,10 @@ export async function createIntakeRequest(
   const { token, tokenHash, expiresAt } = issueCapability(scope.tenantId, input.linkLifetimeDays);
   const created = (await client.query(
     `INSERT INTO intake_requests
-      (tenant_id, title, client_label, link_sha256, link_expires_at)
-      VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3, $4)
+      (tenant_id, title, client_label, link_sha256, link_expires_at, client_email)
+      VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3, $4, $5)
       RETURNING id`,
-    [title, clientLabel, tokenHash, expiresAt],
+    [title, clientLabel, tokenHash, expiresAt, clientEmail],
   )) as SqlResult<{ id: string }>;
   const id = created.rows[0]?.id;
   if (!id) throw new Error("intake_insert_failed");
