@@ -1,0 +1,94 @@
+import type { SqlClient } from "./tenant-transaction.ts";
+import { requireTenantRole, type TenantScope } from "./better-auth-tenant.ts";
+
+type SqlRows<T> = { rows: T[] };
+export interface LeasedDelivery {
+  id: string;
+  eventType: string;
+  entityId: string;
+  attempt: number;
+}
+const EVENTS = new Set([
+  "intake.request_created",
+  "intake.item_reviewed",
+  "intake.link_renewed",
+  "intake.link_revoked",
+]);
+
+/**
+ * Tenant-scoped claim of pending delivery events. A worker must use a trusted
+ * tenant session/role or a separately authorized internal service identity.
+ *
+ * Expired leases are never reclaimed automatically: a provider may have
+ * accepted the email before the worker crashed. Replays require reconciliation.
+ */
+export async function claimTenantDeliveries(
+  client: SqlClient, scope: TenantScope,
+  batchSize: number, leaseSeconds: number,
+): Promise<LeasedDelivery[]> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 50 ||
+      !Number.isSafeInteger(leaseSeconds) || leaseSeconds < 30 || leaseSeconds > 3600)
+    throw new Error("invalid_delivery_settings");
+
+  const data = (await client.query(
+    `WITH next AS (
+       SELECT tenant_id, id FROM delivery_outbox
+       WHERE tenant_id = current_setting('app.tenant_id')::uuid
+         AND state = 'pending' AND available_at <= now()
+       ORDER BY created_at, id
+       FOR UPDATE SKIP LOCKED LIMIT $1
+     )
+     UPDATE delivery_outbox AS d
+     SET state = 'leased', attempts = d.attempts + 1,
+         leased_until = now() + ($2::int * interval '1 second')
+     FROM next
+     WHERE d.tenant_id = next.tenant_id AND d.id = next.id
+       AND d.state = 'pending'
+     RETURNING d.id, d.event_type, d.payload, d.attempts`,
+    [batchSize, leaseSeconds],
+  )) as SqlRows<{
+    id: string; event_type: string;
+    payload: { entityId?: unknown }; attempts: number;
+  }>;
+  return data.rows.map(row => {
+    if (!EVENTS.has(row.event_type) ||
+        typeof row.payload?.entityId !== "string")
+      throw new Error("invalid_delivery_payload");
+    return {
+      id: row.id, eventType: row.event_type,
+      entityId: row.payload.entityId, attempt: row.attempts,
+    };
+  });
+}
+
+/** Acknowledge only after provider acceptance is independently confirmed. */
+export async function markDeliverySent(
+  client: SqlClient, scope: TenantScope,
+  deliveryId: string, attempt: number,
+): Promise<void> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  if (!Number.isSafeInteger(attempt) || attempt < 1)
+    throw new Error("invalid_delivery_attempt");
+  const result = (await client.query(
+    `UPDATE delivery_outbox SET state = 'sent', leased_until = NULL
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid
+       AND id = $1 AND attempts = $2 AND state = 'leased'
+     RETURNING id`,
+    [deliveryId, attempt],
+  )) as SqlRows<{ id: string }>;
+  if (result.rows.length !== 1) throw new Error("delivery_ack_conflict");
+}
+
+/** Read stuck leases for human reconciliation without blind delivery retries. */
+export async function listUncertainDeliveries(client: SqlClient, scope: TenantScope) {
+  requireTenantRole(scope, ["owner", "admin"]);
+  const result = (await client.query(
+    `SELECT id, event_type, attempts, leased_until
+     FROM delivery_outbox
+     WHERE tenant_id = current_setting('app.tenant_id')::uuid
+       AND state = 'leased' AND leased_until < now()
+     ORDER BY leased_until, id LIMIT 100`,
+  )) as SqlRows<{ id: string; event_type: string; attempts: number; leased_until: Date | string }>;
+  return result.rows;
+}
