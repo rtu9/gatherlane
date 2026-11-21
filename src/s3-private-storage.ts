@@ -4,6 +4,7 @@ import type { VerifiedPrivateUpload } from "./private-upload.ts";
 export interface PrivateObjectStorage {
   put(key: string, file: VerifiedPrivateUpload): Promise<void>;
   delete(key: string): Promise<void>;
+  get?(key: string): Promise<Uint8Array>;
 }
 export interface S3Credentials {
   endpoint: string;
@@ -37,7 +38,7 @@ export function createS3PrivateStorage(config: S3Credentials): PrivateObjectStor
     throw new Error("invalid_private_storage_configuration");
   const fetchImpl = config.fetchImpl ?? fetch;
   const now = config.now ?? (() => new Date());
-  async function execute(method: "PUT" | "DELETE", key: string, file?: VerifiedPrivateUpload) {
+  async function execute(method: "PUT" | "DELETE" | "GET", key: string, file?: VerifiedPrivateUpload): Promise<Response> {
     if (!validKey.test(key) || key.includes("..")) throw new Error("invalid_private_object_key");
     const uri = "/" + [config.bucket, ...key.split("/")].map(encodeURIComponent).join("/");
     const requestUrl = new URL(uri, endpoint);
@@ -73,10 +74,39 @@ export function createS3PrivateStorage(config: S3Credentials): PrivateObjectStor
       method, headers, redirect: "error",
       ...(file ? { body: Buffer.from(file.bytes) as unknown as BodyInit } : {}),
     });
-    if (!response.ok) throw new Error("private_storage_write_failed");
+    if (!response.ok) throw new Error("private_storage_operation_failed");
+    return response;
   }
   return {
-    put(key, file) { return execute("PUT", key, file); },
-    delete(key) { return execute("DELETE", key); },
+    async put(key, file) { await execute("PUT", key, file); },
+    async delete(key) { await execute("DELETE", key); },
+    async get(key) {
+      const response = await execute("GET", key);
+      const advertised = Number(response.headers.get("content-length") || 0);
+      if (advertised > 1_000_000) throw new Error("private_storage_read_too_large");
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("private_storage_empty_response");
+      const parts: Uint8Array[] = [];
+      let length = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          length += value.byteLength;
+          if (length > 1_000_000) {
+            await reader.cancel().catch(() => {});
+            throw new Error("private_storage_read_too_large");
+          }
+          parts.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      if (length === 0) throw new Error("private_storage_empty_response");
+      const out = new Uint8Array(length);
+      let at = 0;
+      for (const part of parts) { out.set(part, at); at += part.length; }
+      return out;
+    },
   };
 }

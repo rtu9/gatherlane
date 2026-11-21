@@ -1,4 +1,7 @@
 import { body, HttpError, json, requireOrigin } from "./shared.ts";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { requireTenantRole } from "./better-auth-tenant.ts";
+import type { PrivateObjectStorage } from "./s3-private-storage.ts";
 import {
   createIntakeRequest,
   renewIntakeRequestLink,
@@ -105,6 +108,7 @@ function newRequestPayload(payload: Record<string, unknown>): NewIntakeRequest {
 export function createAdminIntakeHandler(
   pool: SqlPool,
   verifySession: VerifyBetterAuthSession,
+  storage?: PrivateObjectStorage,
 ): (request: Request) => Promise<Response> {
   return async function adminIntakeHandler(request: Request): Promise<Response> {
     try {
@@ -133,6 +137,55 @@ export function createAdminIntakeHandler(
           pool, identity, (client, scope) => createIntakeRequest(client, scope, input),
         );
         return json(created, 201);
+      }
+      const download = /^\/api\/admin\/requests\/([^/]+)\/items\/([^/]+)\/download$/.exec(path);
+      if (request.method === "GET" && download) {
+        if (!UUID.test(download[1]!) || !UUID.test(download[2]!))
+          return json({ error: "invalid_item_id" }, 400);
+        if (!storage?.get) return json({ error: "private_storage_not_configured" }, 503);
+        // Resolve the latest file under RLS, with a server-verified Better Auth
+        // member. Never accept a browser-provided object key or tenant ID.
+        const record = await withBetterAuthTenantTransaction(
+          pool, identity, async (client, scope) => {
+            requireTenantRole(scope, ["owner", "admin", "reviewer"]);
+            const found = (await client.query(
+              `SELECT s.object_key, s.object_sha256, s.byte_length
+               FROM intake_submissions AS s
+               JOIN intake_items AS i ON i.tenant_id = s.tenant_id
+                 AND i.id = s.item_id
+               WHERE s.tenant_id = current_setting('app.tenant_id')::uuid
+                 AND i.request_id = $1 AND i.id = $2 AND i.kind = 'file'
+                 AND s.object_key IS NOT NULL
+               ORDER BY s.revision DESC LIMIT 1`,
+              [download[1], download[2]],
+            )) as SqlRows<{
+              object_key: string; object_sha256: Buffer; byte_length: number;
+            }>;
+            return found.rows[0] ?? null;
+          },
+        );
+        if (!record) return json({ error: "file_not_found" }, 404);
+        const prefix = identity.tenantId + "/" + download[1] + "/" + download[2] + "/";
+        if (!record.object_key.startsWith(prefix) ||
+            !Buffer.isBuffer(record.object_sha256) ||
+            record.object_sha256.byteLength !== 32 ||
+            record.byte_length < 1 || record.byte_length > 1_000_000)
+          return json({ error: "file_metadata_invalid" }, 503);
+        const bytes = await storage.get(record.object_key);
+        const digest = createHash("sha256").update(bytes).digest();
+        if (bytes.length !== Number(record.byte_length) ||
+            !timingSafeEqual(digest, record.object_sha256))
+          return json({ error: "file_integrity_failed" }, 503);
+        return new Response(Buffer.from(bytes) as unknown as BodyInit, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": 'attachment; filename="client-attachment"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+          },
+        });
       }
       const renew = /^\/api\/admin\/requests\/([^/]+)\/renew$/.exec(path);
       const revoke = /^\/api\/admin\/requests\/([^/]+)\/revoke$/.exec(path);
@@ -181,6 +234,9 @@ export function createAdminIntakeHandler(
           request_missing_or_revoked: 409,
           review_conflict_or_missing: 409,
           intake_insert_failed: 503,
+          private_storage_operation_failed: 503,
+          private_storage_read_too_large: 503,
+          private_storage_empty_response: 503,
         };
         if (Object.hasOwn(known, error.message))
           return json({ error: error.message }, known[error.message]!);

@@ -27,7 +27,7 @@ export interface ProductionIntakeServices {
 
 export function createProductionIntakeRouter(services: ProductionIntakeServices) {
   const admin = createAdminIntakeHandler(
-    services.pool, createBetterAuthSessionVerifier(services.auth),
+    services.pool, createBetterAuthSessionVerifier(services.auth), services.storage,
   );
   const publicIntake = createPublicIntakeHandler(services.pool, services.storage, services.scanner);
 

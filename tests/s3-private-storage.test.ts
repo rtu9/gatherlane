@@ -40,3 +40,20 @@ test("storage must use TLS and valid credentials",()=>{
   assert.throws(()=>createS3PrivateStorage({...config,secretAccessKey:"x"}),
     /invalid_private_storage_configuration/);
 });
+
+test("authorized S3 download uses signed GET and returns bounded private bytes", async () => {
+  const content = new TextEncoder().encode("A private client brief");
+  const store = createS3PrivateStorage({ ...config, fetchImpl: async (_, init) => {
+    assert.equal(init?.method, "GET");
+    const signed = new Headers(init?.headers);
+    assert.ok(signed.get("authorization")?.includes("SignedHeaders="));
+    assert.equal(signed.get("x-amz-content-sha256")?.length, 64);
+    return new Response(content, { status: 200 });
+  }});
+  assert.deepEqual(await store.get!(key), content);
+});
+test("private download rejects oversized remote responses", async () => {
+  const store = createS3PrivateStorage({ ...config, fetchImpl: async () =>
+    new Response(new Uint8Array(1_000_001), { status: 200 }) });
+  await assert.rejects(store.get!(key), /private_storage_read_too_large/);
+});
