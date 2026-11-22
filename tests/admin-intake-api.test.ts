@@ -133,3 +133,33 @@ test("revoke conflicts return 409 and do not commit", async () => {
   assert.equal(response.status, 409);
   assert.equal(f.calls.at(-1)?.sql, "ROLLBACK");
 });
+
+test("only authorized reviewers may read latest tenant-scoped submissions, no object keys", async () => {
+  const calls: string[] = [];
+  const tenantPool = { async connect() { return {
+    async query(sql: string) {
+      calls.push(sql);
+      if (sql.includes("tenant_auth_members")) return { rows: [{ role: "reviewer" }] };
+      if (sql.includes("SELECT DISTINCT ON (s.item_id)")) return { rows: [{
+        item_id: itemId, label: "Brief", kind: "text", state: "submitted",
+        revision: 2, answer_text: "A client brief", has_file: false,
+        submitted_at: new Date(),
+      }] };
+      return { rows: [] };
+    }, release() {},
+  }; } };
+  const verified = async () => ({
+    authenticated: true as const, source: "better-auth" as const,
+    authUserId: "reviewer-user", tenantId,
+  });
+  const handler = createAdminIntakeHandler(tenantPool, verified);
+  const response = await handler(new Request(
+    base + "/api/admin/requests/" + requestId + "/submissions",
+  ));
+  assert.equal(response.status, 200);
+  const result = await response.json() as Record<string, unknown>;
+  assert.ok(JSON.stringify(result).includes("A client brief"));
+  assert.ok(!JSON.stringify(result).includes("object_key"));
+  assert.ok(calls.some(sql => sql.includes("current_setting('app.tenant_id')")));
+  assert.ok(calls.some(sql => sql === "COMMIT"));
+});

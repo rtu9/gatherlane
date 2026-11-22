@@ -34,6 +34,13 @@ export default function Workspace() {
     id: string; event_type: string; attempts: number; leased_until: string;
   }>>([]);
   const [providerProof, setProviderProof] = useState<Record<string, string>>({});
+  type Submission = {
+    itemId: string; label: string; kind: string; revision: number;
+    answer: string | null; hasFile: boolean; submittedAt: string;
+  };
+  const [submissionsByRequest, setSubmissionsByRequest] =
+    useState<Record<string, Submission[]>>({});
+  const [submissionErrors, setSubmissionErrors] = useState<Record<string, string>>({});
 
   async function api<T>(path: string, data?: unknown): Promise<T> {
     const response = await fetch(path, {
@@ -77,6 +84,20 @@ export default function Workspace() {
       setMessage(error instanceof Error ? error.message : "Request failed");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function showSubmissions(requestId: string) {
+    setSubmissionErrors(prev => ({ ...prev, [requestId]: "" }));
+    try {
+      const data = await api<{ submissions: Submission[] }>(
+        "/api/admin/requests/" + requestId + "/submissions",
+      );
+      setSubmissionsByRequest(prev => ({ ...prev, [requestId]: data.submissions }));
+    } catch (error) {
+      setSubmissionErrors(prev => ({
+        ...prev, [requestId]: error instanceof Error ? error.message : "Cannot load submissions",
+      }));
     }
   }
 
@@ -187,6 +208,32 @@ export default function Workspace() {
                 <strong>{request.title}</strong>
                 <p>{request.client} · {request.revokedAt ? "Revoked" :
                   "Expires " + new Date(request.expiresAt).toLocaleDateString()}</p>
+                {canReview && (
+                  <div>
+                    <button type="button" style={subtle} disabled={busy}
+                      onClick={() => void showSubmissions(request.id)}>
+                      View submitted answers
+                    </button>
+                    {submissionErrors[request.id] && <p role="alert">{submissionErrors[request.id]}</p>}
+                    {(submissionsByRequest[request.id] || []).map(submission => (
+                      <div key={submission.itemId} style={{ margin: "8px 0" }}>
+                        <strong>{submission.label} · revision {submission.revision}</strong>
+                        {submission.answer !== null && (
+                          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                            {submission.answer}
+                          </p>
+                        )}
+                        {submission.hasFile && (
+                          <a href={"/api/admin/requests/" + request.id + "/items/" +
+                              submission.itemId + "/download"}
+                            rel="noreferrer">
+                            Download reviewed file
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {request.items.map(item => (
                   <div key={item.id} style={{ padding: "8px 0" }}>
                     <span>{item.label} · {item.status}</span>

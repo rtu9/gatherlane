@@ -93,6 +93,45 @@ export async function listTenantIntakeRequests(client: SqlClient, scope: TenantS
   };
 }
 
+
+/** Latest submission of each item; limited and tenant-scoped, without object keys. */
+export async function readTenantRequestSubmissions(
+  client: SqlClient, scope: TenantScope, requestId: string,
+) {
+  requireTenantRole(scope, ["owner", "admin", "reviewer"]);
+  if (!UUID.test(requestId)) throw new Error("invalid_request_id");
+  const result = (await client.query(
+    `SELECT DISTINCT ON (s.item_id)
+      s.item_id, i.label, i.kind, i.state, s.revision, s.answer_text,
+      (s.object_key IS NOT NULL) AS has_file, s.submitted_at
+     FROM intake_submissions AS s
+     JOIN intake_items AS i ON i.tenant_id = s.tenant_id
+       AND i.id = s.item_id
+     WHERE s.tenant_id = current_setting('app.tenant_id')::uuid
+       AND i.request_id = $1
+     ORDER BY s.item_id, s.revision DESC
+     LIMIT 100`,
+    [requestId],
+  )) as SqlRows<{
+    item_id: string; label: string; kind: string; state: string;
+    revision: number; answer_text: string | null;
+    has_file: boolean; submitted_at: Date | string;
+  }>;
+  return {
+    requestId,
+    submissions: result.rows.map(row => ({
+      itemId: row.item_id,
+      label: row.label,
+      kind: row.kind,
+      state: row.state,
+      revision: row.revision,
+      answer: row.answer_text,
+      hasFile: row.has_file,
+      submittedAt: row.submitted_at,
+    })),
+  };
+}
+
 function newRequestPayload(payload: Record<string, unknown>): NewIntakeRequest {
   if (!Array.isArray(payload.items)) throw new Error("invalid_intake_request");
   return {
@@ -174,6 +213,20 @@ export function createAdminIntakeHandler(
         );
         return json(created, 201);
       }
+
+      const submitted = /^\/api\/admin\/requests\/([^/]+)\/submissions$/.exec(path);
+      if (request.method === "GET" && submitted) {
+        if (!UUID.test(submitted[1]!))
+          return json({ error: "invalid_request_id" }, 400);
+        const result = await withBetterAuthTenantTransaction(
+          pool, identity,
+          (client, scope) => readTenantRequestSubmissions(
+            client, scope, submitted[1]!,
+          ),
+        );
+        return json(result);
+      }
+
       const download = /^\/api\/admin\/requests\/([^/]+)\/items\/([^/]+)\/download$/.exec(path);
       if (request.method === "GET" && download) {
         if (!UUID.test(download[1]!) || !UUID.test(download[2]!))
