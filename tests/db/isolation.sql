@@ -29,14 +29,14 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO isolation_ap
 REVOKE INSERT,UPDATE,DELETE ON auth_organization_map FROM isolation_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO isolation_app;
 SET ROLE isolation_app;
-DO $ BEGIN
+DO $$ BEGIN
  BEGIN
   INSERT INTO auth_organization_map (auth_org_id,tenant_id)
     VALUES('forged_org','11111111-1111-4111-8111-111111111111');
   RAISE EXCEPTION 'app role modified trusted Better Auth mapping';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $;
-DO $ DECLARE t record; n bigint; BEGIN
+END $$;
+DO $$ DECLARE t record; n bigint; BEGIN
  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
   EXECUTE format('SELECT count(*) FROM %I',t.tablename) INTO n;
   IF n<>0 THEN RAISE EXCEPTION 'missing tenant exposes %',t.tablename; END IF;
@@ -108,7 +108,7 @@ DO $$ BEGIN
   RAISE EXCEPTION 'rollback failed';
  END IF;
 END $$;
-DO $ BEGIN
+DO $$ BEGIN
  IF NOT EXISTS (
    SELECT 1 FROM information_schema.columns
    WHERE table_name = 'intake_requests' AND column_name = 'client_email'
@@ -133,5 +133,5 @@ DO $ BEGIN
    SELECT 1 FROM information_schema.columns
    WHERE table_name = 'intake_submissions' AND column_name = 'purged_at'
  ) THEN RAISE EXCEPTION 'migration 008 purge flag missing'; END IF;
-END $;
+END $$;
 SELECT 'PASS: migrations 001-008, legacy upgrade, RLS, tenant isolation and delivery metadata' AS result;
