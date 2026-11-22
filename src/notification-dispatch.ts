@@ -1,11 +1,22 @@
-import type { SqlClient } from "./tenant-transaction.ts";
-import type { TenantScope } from "./better-auth-tenant.ts";
+import type { SqlClient, SqlPool } from "./tenant-transaction.ts";
+import {
+  withBetterAuthTenantTransaction,
+  type BetterAuthIdentity,
+  type TenantScope,
+} from "./better-auth-tenant.ts";
 import {
   claimTenantDeliveries, markDeliverySent, markDeliverySkipped,
 } from "./delivery-outbox.ts";
 import type { TransactionalEmail } from "./resend-mail.ts";
 
 type RowSet<T> = { rows: T[] };
+type PreparedDelivery = {
+  id: string;
+  attempt: number;
+  eventType: string;
+  to: string;
+};
+
 function messageFor(type: string): { subject: string; text: string } {
   switch (type) {
     case "intake.request_created": return {
@@ -28,17 +39,13 @@ function messageFor(type: string): { subject: string; text: string } {
   }
 }
 
-/**
- * Dispatch only for an authenticated owner/admin and explicit opt-in email.
- * Runs inside the tenant transaction and uses the outbox's SQL leases, not
- * per-request in-memory locks. No link bearer or private contents leave RLS.
- */
-export async function dispatchTenantNotifications(
-  client: SqlClient, scope: TenantScope, mail: TransactionalEmail,
-  limit = 5,
-): Promise<{ sent: number; skipped: number; uncertain: number }> {
+/** Prepare a batch and commit leases BEFORE contacting an external provider. */
+async function prepareTenantNotifications(
+  client: SqlClient, scope: TenantScope, limit: number,
+): Promise<{ ready: PreparedDelivery[]; skipped: number }> {
   const deliveries = await claimTenantDeliveries(client, scope, limit, 600);
-  let sent = 0, skipped = 0, uncertain = 0;
+  const ready: PreparedDelivery[] = [];
+  let skipped = 0;
   for (const delivery of deliveries) {
     const requestId = delivery.eventType === "intake.item_reviewed"
       ? null : delivery.entityId;
@@ -57,18 +64,57 @@ export async function dispatchTenantNotifications(
       skipped++;
       continue;
     }
+    ready.push({
+      id: delivery.id,
+      attempt: delivery.attempt,
+      eventType: delivery.eventType,
+      to,
+    });
+  }
+  return { ready, skipped };
+}
+
+/**
+ * Provider network calls MUST NOT run within a PostgreSQL transaction:
+ * claims are committed first; each confirmed result is acknowledged in a
+ * fresh tenant-scoped transaction. If delivery or acknowledgement is
+ * ambiguous, its lease remains outstanding for manual reconciliation.
+ *
+ * The caller supplies a server-verified Better Auth identity, never a
+ * browser-supplied role or tenant identifier. Sending is explicitly
+ * operator-triggered and opt-in only; no private links or file bytes leave.
+ */
+export async function dispatchTenantNotifications(
+  pool: SqlPool,
+  identity: BetterAuthIdentity,
+  mail: TransactionalEmail,
+  limit = 5,
+): Promise<{ sent: number; skipped: number; uncertain: number }> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10)
+    throw new Error("invalid_delivery_settings");
+  const prepared = await withBetterAuthTenantTransaction(
+    pool, identity,
+    (client, scope) => prepareTenantNotifications(client, scope, limit),
+  );
+  let sent = 0;
+  let uncertain = 0;
+  for (const delivery of prepared.ready) {
     try {
       const content = messageFor(delivery.eventType);
-      // Deterministic per-tenant event key; provider supports an additional
-      // 24-hour idempotency window. Our SQL ledger keeps the longer record.
-      const idempotencyKey = "intake:" + scope.tenantId + ":" + delivery.id;
-      await mail.send({ to, ...content, idempotencyKey });
-      await markDeliverySent(client, scope, delivery.id, delivery.attempt);
+      const idempotencyKey = "intake:" + identity.tenantId + ":" + delivery.id;
+      await mail.send({ to: delivery.to, ...content, idempotencyKey });
+      await withBetterAuthTenantTransaction(
+        pool, identity,
+        (client, scope) => markDeliverySent(
+          client, scope, delivery.id, delivery.attempt,
+        ),
+      );
       sent++;
     } catch {
-      // Ambiguous provider write: keep leased for operator reconciliation.
+      // Do not replay an ambiguous email or recreate a pending outbox entry.
+      // Only a separately authorized reconciliation may resolve this lease.
       uncertain++;
     }
   }
-  return { sent, skipped, uncertain };
+  return { sent, skipped: prepared.skipped, uncertain };
 }

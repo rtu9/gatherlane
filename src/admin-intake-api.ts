@@ -136,10 +136,8 @@ export function createAdminIntakeHandler(
         const limit = payload.limit ?? 5;
         if (!Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > 10)
           return json({ error: "invalid_notification_batch" }, 422);
-        const result = await withBetterAuthTenantTransaction(
-          pool, identity, (client, scope) => dispatchTenantNotifications(
-            client, scope, mail, limit as number,
-          ),
+        const result = await dispatchTenantNotifications(
+          pool, identity, mail, limit as number,
         );
         return json(result);
       }
