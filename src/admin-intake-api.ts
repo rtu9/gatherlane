@@ -5,6 +5,9 @@ import type { PrivateObjectStorage } from "./s3-private-storage.ts";
 import type { TransactionalEmail } from "./resend-mail.ts";
 import { dispatchTenantNotifications } from "./notification-dispatch.ts";
 import {
+  listUncertainDeliveries, confirmUncertainDelivery,
+} from "./delivery-outbox.ts";
+import {
   createIntakeRequest,
   renewIntakeRequestLink,
   reviewIntakeItem,
@@ -130,6 +133,24 @@ export function createAdminIntakeHandler(
       const identity = await verifySession(request);
       if (!identity) return json({ error: "unauthorized" }, 401);
 
+      if (path === "/api/admin/notifications/uncertain" && request.method === "GET") {
+        const items = await withBetterAuthTenantTransaction(
+          pool, identity, listUncertainDeliveries,
+        );
+        return json({ items });
+      }
+      if (path === "/api/admin/notifications/confirm" && request.method === "POST") {
+        const payload = await body(request, 512);
+        if (payload.confirmed !== true)
+          return json({ error: "delivery_attestation_required" }, 422);
+        await withBetterAuthTenantTransaction(
+          pool, identity, (client, scope) => confirmUncertainDelivery(
+            client, scope, payload.deliveryId as string,
+            payload.attempt as number, payload.providerId as string,
+          ),
+        );
+        return json({ status: "confirmed" });
+      }
       if (path === "/api/admin/notifications/dispatch" && request.method === "POST") {
         if (!mail) return json({ error: "notification_delivery_not_configured" }, 503);
         const payload = await body(request, 256);
@@ -248,6 +269,8 @@ export function createAdminIntakeHandler(
           invalid_intake_client_email: 422,
           invalid_notification_payload: 422,
           invalid_delivery_settings: 422,
+          invalid_delivery_attestation: 422,
+          delivery_ack_conflict: 409,
           invalid_review_decision: 422,
           request_missing_or_revoked: 409,
           review_conflict_or_missing: 409,

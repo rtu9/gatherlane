@@ -30,6 +30,10 @@ export default function Workspace() {
   const [itemsText, setItemsText] = useState("Brief|text\nWebsite|url");
   const [capability, setCapability] = useState<CreatedCapability | null>(null);
   const [reason, setReason] = useState<Record<string, string>>({});
+  const [uncertain, setUncertain] = useState<Array<{
+    id: string; event_type: string; attempts: number; leased_until: string;
+  }>>([]);
+  const [providerProof, setProviderProof] = useState<Record<string, string>>({});
 
   async function api<T>(path: string, data?: unknown): Promise<T> {
     const response = await fetch(path, {
@@ -50,6 +54,12 @@ export default function Workspace() {
   async function refresh() {
     const response = await api<Dashboard>("/api/admin/requests");
     setDashboard(response);
+    if (response.role === "owner" || response.role === "admin") {
+      const pending = await api<{ items: typeof uncertain }>("/api/admin/notifications/uncertain");
+      setUncertain(pending.items);
+    } else {
+      setUncertain([]);
+    }
     setMessage("");
   }
 
@@ -138,6 +148,32 @@ export default function Workspace() {
               <button style={button} disabled={busy} onClick={() =>
                 void mutation("/api/admin/notifications/dispatch", { limit: 5 })
               }>Send pending notices</button>
+              {uncertain.length > 0 && (
+                <div>
+                  <p>Uncertain delivery outcomes require independent verification in the email provider.</p>
+                  {uncertain.map(item => (
+                    <div key={item.id}>
+                      <p>{item.event_type} · attempt {item.attempts}</p>
+                      <input style={input} aria-label={"Verified provider receipt for " + item.id}
+                        value={providerProof[item.id] || ""}
+                        onChange={e => setProviderProof(prev => ({
+                          ...prev, [item.id]: e.target.value,
+                        }))}
+                        placeholder="Verified provider message ID" />
+                      <button style={subtle} disabled={busy}
+                        onClick={() => {
+                          if (!window.confirm("Confirm only after checking this exact message in the email provider.")) return;
+                          void mutation("/api/admin/notifications/confirm", {
+                            confirmed: true,
+                            deliveryId: item.id,
+                            attempt: item.attempts,
+                            providerId: providerProof[item.id],
+                          });
+                        }}>Record provider confirmation</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Panel>
           )}
           <Panel heading={"Client requests (" + dashboard.stats.requests + ")"}>

@@ -98,6 +98,42 @@ export async function markDeliverySkipped(
   if (result.rows.length !== 1) throw new Error("delivery_ack_conflict");
 }
 
+
+/**
+ * An operator has independently verified acceptance in the email provider.
+ * Only an expired uncertain lease can be manually confirmed, never a pending
+ * or previously acknowledged notice. The proof and audit are one SQL txn.
+ */
+export async function confirmUncertainDelivery(
+  client: SqlClient, scope: TenantScope,
+  deliveryId: string, attempt: number, providerId: string,
+): Promise<void> {
+  requireTenantRole(scope, ["owner", "admin"]);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deliveryId) ||
+      !Number.isSafeInteger(attempt) || attempt < 1 ||
+      typeof providerId !== "string" ||
+      !/^[A-Za-z0-9_:-]{6,128}$/.test(providerId)) {
+    throw new Error("invalid_delivery_attestation");
+  }
+  const updated = (await client.query(
+    `UPDATE delivery_outbox
+     SET state='sent',leased_until=NULL,
+         manual_provider_id=$3,manual_confirmed_by=$4
+     WHERE tenant_id=current_setting('app.tenant_id')::uuid
+       AND id=$1 AND attempts=$2 AND state='leased'
+       AND leased_until < now() RETURNING id`,
+    [deliveryId, attempt, providerId, scope.authUserId],
+  )) as SqlRows<{ id: string }>;
+  if (updated.rows.length !== 1) throw new Error("delivery_ack_conflict");
+  await client.query(
+    `INSERT INTO audit_events
+      (tenant_id,event_type,entity_type,entity_id,actor_auth_user_id,metadata)
+     VALUES(current_setting('app.tenant_id')::uuid,
+       'notification.manual_confirmed','delivery_outbox',$1,$2,$3::jsonb)`,
+    [deliveryId, scope.authUserId, JSON.stringify({ method: "provider_receipt_attestation" })],
+  );
+}
+
 /** Read stuck leases for human reconciliation without blind delivery retries. */
 export async function listUncertainDeliveries(client: SqlClient, scope: TenantScope) {
   requireTenantRole(scope, ["owner", "admin"]);
