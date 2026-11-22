@@ -75,3 +75,16 @@ test("purge receipt conflicts are rejected",async()=>{
    id:jobId,submission_id:submission,object_key:key,attempts:1,
  }),/retention_state_conflict/);
 });
+
+test("manual purge resolution requires owner, valid evidence, and a matching lease",async()=>{
+ const {confirmUncertainPrivatePurge}=await import("../src/private-retention.ts");
+ const f=fake();
+ const c=await f.pool.connect();
+ await assert.rejects(confirmUncertainPrivatePurge(
+   c,{...scope,role:"viewer"},jobId,1,"provider receipt 12345",
+ ),/tenant_role_forbidden/);
+ await assert.rejects(confirmUncertainPrivatePurge(
+   c,scope,jobId,1,"bad",
+ ),/invalid_retention_confirmation/);
+ assert.ok(!f.calls.some(x=>x.includes("SELECT id,submission_id,object_key")));
+});

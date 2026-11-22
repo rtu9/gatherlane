@@ -6,6 +6,7 @@ import type { TransactionalEmail } from "./resend-mail.ts";
 import { dispatchTenantNotifications } from "./notification-dispatch.ts";
 import {
   queueExpiredPrivateFiles,executeTenantFileRetention,listTenantRetentionJobs,
+  confirmUncertainPrivatePurge,
 } from "./private-retention.ts";
 import {
   listUncertainDeliveries, confirmUncertainDelivery,
@@ -175,6 +176,18 @@ export function createAdminIntakeHandler(
       const identity = await verifySession(request);
       if (!identity) return json({ error: "unauthorized" }, 401);
 
+      if(path==="/api/admin/retention/confirm" && request.method==="POST"){
+        const payload=await body(request,1024);
+        if(payload.confirmed!==true)
+          return json({error:"retention_owner_confirmation_required"},422);
+        await withBetterAuthTenantTransaction(
+          pool,identity,(client,scope)=>confirmUncertainPrivatePurge(
+            client,scope,payload.jobId as string,
+            payload.attempt as number,payload.evidence as string,
+          ),
+        );
+        return json({status:"confirmed"});
+      }
       if (path === "/api/admin/retention/jobs" && request.method === "GET") {
         const items = await withBetterAuthTenantTransaction(
           pool, identity, listTenantRetentionJobs,
@@ -354,6 +367,7 @@ export function createAdminIntakeHandler(
           invalid_retention_policy: 422,
           invalid_retention_batch: 422,
           invalid_retention_receipt: 422,
+          invalid_retention_confirmation: 422,
           retention_state_conflict: 409,
           delivery_ack_conflict: 409,
           invalid_review_decision: 422,

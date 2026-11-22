@@ -123,6 +123,45 @@ export async function executeTenantFileRetention(
   return { purged, uncertain };
 }
 
+
+/**
+ * An owner separately checked the private object store and confirmed that
+ * the exact leased deletion had succeeded. This function never contacts S3
+ * or retries DELETE. It uses the job's server-held object key and performs
+ * all database acknowledgement and audit work in one tenant transaction.
+ */
+export async function confirmUncertainPrivatePurge(
+  client:SqlClient,scope:TenantScope,
+  jobId:string,attempt:number,evidence:string,
+):Promise<void>{
+  requireTenantRole(scope,["owner"]);
+  if(!UUID.test(jobId) ||
+     !Number.isSafeInteger(attempt)||attempt<1 ||
+     typeof evidence!=="string"||evidence.trim()!==evidence||
+     evidence.length<12||evidence.length>256 ||
+     /[\r\n\x00-\x1f]/.test(evidence))
+    throw new Error("invalid_retention_confirmation");
+  const r=await client.query(
+    `SELECT id,submission_id,object_key,attempts
+     FROM private_retention_jobs
+     WHERE tenant_id=current_setting('app.tenant_id')::uuid
+       AND id=$1 AND attempts=$2 AND state='leased'
+     FOR UPDATE`,
+    [jobId,attempt],
+  ) as Rows<RetentionJob>;
+  const job=r.rows[0];
+  if(!job)throw new Error("retention_state_conflict");
+  await acknowledgePrivatePurge(client,scope,job);
+  await client.query(
+    `INSERT INTO audit_events
+       (tenant_id,event_type,entity_type,entity_id,
+        actor_auth_user_id,metadata)
+     VALUES(current_setting('app.tenant_id')::uuid,
+       'file.retention_manual_confirmation','private_retention_job',
+       $1,$2,jsonb_build_object('evidence',$3,'attempt',$4))`,
+    [jobId,scope.authUserId,evidence,attempt],
+  );
+}
 /** Safe administrative visibility; no private object keys are returned. */
 export async function listTenantRetentionJobs(client: SqlClient,scope:TenantScope) {
   requireTenantRole(scope, ["owner"]);

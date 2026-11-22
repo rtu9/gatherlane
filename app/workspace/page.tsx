@@ -34,6 +34,10 @@ export default function Workspace() {
     id: string; event_type: string; attempts: number; leased_until: string;
   }>>([]);
   const [providerProof, setProviderProof] = useState<Record<string, string>>({});
+  const [retentionJobs,setRetentionJobs]=useState<Array<{
+    id:string;state:string;attempts:number;created_at:string;
+  }>>([]);
+  const [retentionEvidence,setRetentionEvidence]=useState<Record<string,string>>({});
   type Submission = {
     itemId: string; label: string; kind: string; revision: number;
     answer: string | null; hasFile: boolean; submittedAt: string;
@@ -61,6 +65,12 @@ export default function Workspace() {
   async function refresh() {
     const response = await api<Dashboard>("/api/admin/requests");
     setDashboard(response);
+    if(response.role==="owner"){
+      const result=await api<{items:typeof retentionJobs}>("/api/admin/retention/jobs");
+      setRetentionJobs(result.items);
+    }else{
+      setRetentionJobs([]);
+    }
     if (response.role === "owner" || response.role === "admin") {
       const pending = await api<{ items: typeof uncertain }>("/api/admin/notifications/uncertain");
       setUncertain(pending.items);
@@ -178,6 +188,29 @@ export default function Workspace() {
                   if (!window.confirm("Permanently delete the next five queued private files? This cannot be undone.")) return;
                   void mutation("/api/admin/retention/run", { confirmed: true });
                 }}>Purge up to five queued files</button>
+              {retentionJobs.filter(job=>job.state==="leased").map(job=>(
+                <div key={job.id}>
+                  <p>Uncertain file deletion · job {job.id} · attempt {job.attempts}</p>
+                  <p>Verify the exact object deletion independently in your private
+                     storage provider before recording a receipt.</p>
+                  <input style={input} aria-label={"Storage deletion evidence for "+job.id}
+                    placeholder="Verified deletion reference or audit event ID"
+                    value={retentionEvidence[job.id]||""}
+                    onChange={event=>setRetentionEvidence(prev=>({
+                      ...prev,[job.id]:event.target.value,
+                    }))}/>
+                  <button type="button" style={subtle} disabled={busy}
+                    onClick={()=>{
+                      if(!window.confirm(
+                        "Confirm only after independently verifying this exact object is deleted."
+                      ))return;
+                      void mutation("/api/admin/retention/confirm",{
+                        confirmed:true,jobId:job.id,attempt:job.attempts,
+                        evidence:retentionEvidence[job.id],
+                      });
+                    }}>Record verified deletion</button>
+                </div>
+              ))}
             </Panel>
           )}
           {canWrite && (
