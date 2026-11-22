@@ -126,6 +126,10 @@ DO $$ BEGIN
    WHERE table_name = 'public_rate_windows'
  ) THEN RAISE EXCEPTION 'migration 004 public limiter missing'; END IF;
  IF NOT EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_name = 'delivery_outbox' AND column_name = 'provider_message_id'
+ ) THEN RAISE EXCEPTION 'migration 009 provider receipt missing'; END IF;
+ IF NOT EXISTS (
    SELECT 1 FROM information_schema.tables
    WHERE table_name = 'private_retention_jobs'
  ) THEN RAISE EXCEPTION 'migration 008 retention ledger missing'; END IF;
@@ -134,4 +138,4 @@ DO $$ BEGIN
    WHERE table_name = 'intake_submissions' AND column_name = 'purged_at'
  ) THEN RAISE EXCEPTION 'migration 008 purge flag missing'; END IF;
 END $$;
-SELECT 'PASS: migrations 001-008, legacy upgrade, RLS, tenant isolation and delivery metadata' AS result;
+SELECT 'PASS: migrations 001-009, legacy upgrade, RLS, tenant isolation and delivery metadata' AS result;

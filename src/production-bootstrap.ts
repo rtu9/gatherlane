@@ -14,7 +14,7 @@ let deployed: ReturnType<typeof createProductionIntakeRouter> | null = null;
  * server's get-session API and atomic Postgres abuse limits. It deliberately
  * refuses configuration-free demo fallbacks.
  *
- * Provision SQL migrations 001-008, an unprivileged app role with FORCE RLS,
+ * Provision SQL migrations 001-009, an unprivileged app role with FORCE RLS,
  * trusted HTTPS identity backend and private credentials before enabling it.
  */
 export async function handleProductionRequest(request: Request): Promise<Response> {

@@ -102,11 +102,11 @@ export async function dispatchTenantNotifications(
     try {
       const content = messageFor(delivery.eventType);
       const idempotencyKey = "intake:" + identity.tenantId + ":" + delivery.id;
-      await mail.send({ to: delivery.to, ...content, idempotencyKey });
+      const receipt = await mail.send({ to: delivery.to, ...content, idempotencyKey });
       await withBetterAuthTenantTransaction(
         pool, identity,
         (client, scope) => markDeliverySent(
-          client, scope, delivery.id, delivery.attempt,
+          client, scope, delivery.id, delivery.attempt, receipt.providerId,
         ),
       );
       sent++;

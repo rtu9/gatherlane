@@ -11,12 +11,14 @@ const identity: BetterAuthIdentity = {
 
 function fakeDb(opts: { recipient?: string | null; failAck?: boolean } = {}) {
   const log: string[] = [];
+  const argHistory: Array<unknown[] | undefined> = [];
   let claimed = false;
   const pool = {
     async connect() {
       return {
-        async query(sql: string) {
+        async query(sql: string, args?: unknown[]) {
           log.push(sql);
+          argHistory.push(args);
           if (sql.includes("FROM tenant_auth_members"))
             return { rows: [{ role: "owner" }] };
           if (sql.includes("UPDATE delivery_outbox AS d")) {
@@ -40,7 +42,7 @@ function fakeDb(opts: { recipient?: string | null; failAck?: boolean } = {}) {
       };
     },
   };
-  return { pool, log };
+  return { pool, log, argHistory };
 }
 
 test("provider send occurs only after the lease transaction commits", async () => {
@@ -60,6 +62,9 @@ test("provider send occurs only after the lease transaction commits", async () =
   assert.deepEqual(result, { sent: 1, skipped: 0, uncertain: 0 });
   assert.equal(sent, 1);
   assert.equal(f.log.filter(x => x === "COMMIT").length, 2);
+  const receiptIndex = f.log.findIndex(x => x.includes("provider_message_id = $3"));
+  assert.ok(receiptIndex >= 0);
+  assert.deepEqual(f.argHistory[receiptIndex]?.slice(-1), ["resend-ok"]);
 });
 
 test("missing opt-in address skips delivery without provider requests", async () => {

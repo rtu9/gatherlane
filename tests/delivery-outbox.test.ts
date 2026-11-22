@@ -43,10 +43,12 @@ test("viewer and invalid lease settings cannot claim rows", async () => {
 });
 test("acknowledgement is compare-and-set on tenant, lease state and attempt", async () => {
   const f = fake([{ id: "d1" }]);
-  await markDeliverySent(f.client, scope, "d1", 1);
-  assert.deepEqual(f.calls[0]?.args, ["d1", 1]);
+  await markDeliverySent(f.client, scope, "d1", 1, "provider-id-12345");
+  assert.deepEqual(f.calls[0]?.args, ["d1", 1, "provider-id-12345"]);
+  assert.ok(f.calls[0]?.sql.includes("provider_message_id = $3"));
   assert.ok(f.calls[0]?.sql.includes("attempts = $2 AND state = 'leased'"));
-  await assert.rejects(markDeliverySent(f.client, scope, "d1", 0), /invalid_delivery_attempt/);
+  await assert.rejects(markDeliverySent(f.client, scope, "d1", 0, "provider-id-12345"), /invalid_delivery_attempt/);
+  await assert.rejects(markDeliverySent(f.client, scope, "d1", 1, " "), /invalid_delivery_receipt/);
 });
 test("stuck deliveries can be inspected without automatically resending", async () => {
   const f = fake([]);

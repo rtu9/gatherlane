@@ -60,7 +60,7 @@ header must never create a trusted session or membership.
 
 ## PostgreSQL and privileges
 
-Apply additive migrations **001 through 008 in ascending order** using a
+Apply additive migrations **001 through 009 in ascending order** using a
 separate migration role on a fresh or thoroughly backed-up database, never
 blindly to live customer data:
 
@@ -73,6 +73,7 @@ blindly to live customer data:
 006_delivery_manual_receipts.sql
 007_better_auth_org_mapping.sql
 008_private_retention.sql
+009_provider_receipts.sql
 ```
 
 - Production API role must be non-superuser and lack `BYPASSRLS`; all
@@ -110,7 +111,7 @@ npm run test:e2e
 ```
 
 The disposable PG runner `scripts/check-postgres.ts` now executes migrations
-001–008, including additive legacy-data and role tests. Production build
+001–009, including additive legacy-data and role tests. Production build
 and device acceptance must be tested separately against a deployed,
 authenticated candidate; physical UI, actual provider permissions, and
 backup/restore sign-off are external gates. Do not trigger GitHub Actions

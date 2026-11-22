@@ -65,17 +65,20 @@ export async function claimTenantDeliveries(
 /** Acknowledge only after provider acceptance is independently confirmed. */
 export async function markDeliverySent(
   client: SqlClient, scope: TenantScope,
-  deliveryId: string, attempt: number,
+  deliveryId: string, attempt: number, providerId: string,
 ): Promise<void> {
   requireTenantRole(scope, ["owner", "admin"]);
   if (!Number.isSafeInteger(attempt) || attempt < 1)
     throw new Error("invalid_delivery_attempt");
+  if (typeof providerId !== "string" || !/^[A-Za-z0-9_:-]{6,128}$/.test(providerId))
+    throw new Error("invalid_delivery_receipt");
   const result = (await client.query(
-    `UPDATE delivery_outbox SET state = 'sent', leased_until = NULL
+    `UPDATE delivery_outbox SET state = 'sent', leased_until = NULL,
+       provider_message_id = $3
      WHERE tenant_id = current_setting('app.tenant_id')::uuid
        AND id = $1 AND attempts = $2 AND state = 'leased'
      RETURNING id`,
-    [deliveryId, attempt],
+    [deliveryId, attempt, providerId],
   )) as SqlRows<{ id: string }>;
   if (result.rows.length !== 1) throw new Error("delivery_ack_conflict");
 }
