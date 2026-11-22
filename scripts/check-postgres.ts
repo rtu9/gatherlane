@@ -71,6 +71,14 @@ try {
     "/tmp/migrations-root/migrations/002_product_schema.sql",
     "-f",
     "/tmp/migrations-root/migrations/003_better_auth_membership.sql",
+    "-f",
+    "/tmp/migrations-root/migrations/004_public_rate_limits.sql",
+    "-f",
+    "/tmp/migrations-root/migrations/005_client_email.sql",
+    "-f",
+    "/tmp/migrations-root/migrations/006_delivery_manual_receipts.sql",
+    "-f",
+    "/tmp/migrations-root/migrations/007_better_auth_org_mapping.sql",
   );
   await docker(
     "exec",

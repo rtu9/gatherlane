@@ -24,9 +24,19 @@ DO $$ BEGIN
 END $$;
 GRANT USAGE ON SCHEMA public TO isolation_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO isolation_app;
+-- The tenant routing map is readable before RLS scope but writable only
+-- with the dedicated enrollment/migration role, never the application role.
+REVOKE INSERT,UPDATE,DELETE ON auth_organization_map FROM isolation_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO isolation_app;
 SET ROLE isolation_app;
-DO $$ DECLARE t record; n bigint; BEGIN
+DO $ BEGIN
+ BEGIN
+  INSERT INTO auth_organization_map (auth_org_id,tenant_id)
+    VALUES('forged_org','11111111-1111-4111-8111-111111111111');
+  RAISE EXCEPTION 'app role modified trusted Better Auth mapping';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $;
+DO $ DECLARE t record; n bigint; BEGIN
  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
   EXECUTE format('SELECT count(*) FROM %I',t.tablename) INTO n;
   IF n<>0 THEN RAISE EXCEPTION 'missing tenant exposes %',t.tablename; END IF;
@@ -98,4 +108,22 @@ DO $$ BEGIN
   RAISE EXCEPTION 'rollback failed';
  END IF;
 END $$;
-SELECT 'PASS: legacy upgrade, forced RLS, two-tenant isolation, defaults, rollback and outbox uniqueness' AS result;
+DO $ BEGIN
+ IF NOT EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_name = 'intake_requests' AND column_name = 'client_email'
+ ) THEN RAISE EXCEPTION 'migration 005 client email missing'; END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_name = 'delivery_outbox' AND column_name = 'manual_provider_id'
+ ) THEN RAISE EXCEPTION 'migration 006 delivery provenance missing'; END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM information_schema.tables
+   WHERE table_name = 'auth_organization_map'
+ ) THEN RAISE EXCEPTION 'migration 007 organization mapping missing'; END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM information_schema.tables
+   WHERE table_name = 'public_rate_windows'
+ ) THEN RAISE EXCEPTION 'migration 004 public limiter missing'; END IF;
+END $;
+SELECT 'PASS: migrations 001-007, legacy upgrade, RLS, tenant isolation and delivery metadata' AS result;
