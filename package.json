@@ -17,7 +17,8 @@
     "test:e2e:headed": "playwright test --headed",
     "test:runtime": "node --experimental-strip-types scripts/check-runtime.ts",
     "test:db": "node --experimental-strip-types scripts/check-postgres.ts",
-    "check:typescript": "node --experimental-strip-types scripts/check-typescript-only.ts"
+    "check:typescript": "node --experimental-strip-types scripts/check-typescript-only.ts",
+    "tenant:provision": "node --experimental-strip-types scripts/provision-tenant.ts"
   },
   "dependencies": {
     "react": "19.3.1",
