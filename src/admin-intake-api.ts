@@ -5,6 +5,9 @@ import type { PrivateObjectStorage } from "./s3-private-storage.ts";
 import type { TransactionalEmail } from "./resend-mail.ts";
 import { dispatchTenantNotifications } from "./notification-dispatch.ts";
 import {
+  queueExpiredPrivateFiles,executeTenantFileRetention,listTenantRetentionJobs,
+} from "./private-retention.ts";
+import {
   listUncertainDeliveries, confirmUncertainDelivery,
 } from "./delivery-outbox.ts";
 import {
@@ -103,7 +106,7 @@ export async function readTenantRequestSubmissions(
   const result = (await client.query(
     `SELECT DISTINCT ON (s.item_id)
       s.item_id, i.label, i.kind, i.state, s.revision, s.answer_text,
-      (s.object_key IS NOT NULL) AS has_file, s.submitted_at
+      (s.object_key IS NOT NULL AND s.purged_at IS NULL) AS has_file, s.submitted_at
      FROM intake_submissions AS s
      JOIN intake_items AS i ON i.tenant_id = s.tenant_id
        AND i.id = s.item_id
@@ -172,6 +175,31 @@ export function createAdminIntakeHandler(
       const identity = await verifySession(request);
       if (!identity) return json({ error: "unauthorized" }, 401);
 
+      if (path === "/api/admin/retention/jobs" && request.method === "GET") {
+        const items = await withBetterAuthTenantTransaction(
+          pool, identity, listTenantRetentionJobs,
+        );
+        return json({ items });
+      }
+      if (path === "/api/admin/retention/queue" && request.method === "POST") {
+        const data = await body(request, 256);
+        if (data.confirmed !== true)
+          return json({ error: "retention_owner_confirmation_required" }, 422);
+        const queued = await withBetterAuthTenantTransaction(
+          pool, identity, (client, scope) => queueExpiredPrivateFiles(
+            client, scope, data.retentionDays as number,
+          ),
+        );
+        return json({ queued });
+      }
+      if (path === "/api/admin/retention/run" && request.method === "POST") {
+        if (!storage) return json({ error: "private_storage_not_configured" }, 503);
+        const data = await body(request, 256);
+        if (data.confirmed !== true)
+          return json({ error: "retention_owner_confirmation_required" }, 422);
+        const result = await executeTenantFileRetention(pool, identity, storage, 5);
+        return json(result);
+      }
       if (path === "/api/admin/notifications/uncertain" && request.method === "GET") {
         const items = await withBetterAuthTenantTransaction(
           pool, identity, listUncertainDeliveries,
@@ -244,7 +272,7 @@ export function createAdminIntakeHandler(
                  AND i.id = s.item_id
                WHERE s.tenant_id = current_setting('app.tenant_id')::uuid
                  AND i.request_id = $1 AND i.id = $2 AND i.kind = 'file'
-                 AND s.object_key IS NOT NULL
+                 AND s.object_key IS NOT NULL AND s.purged_at IS NULL
                ORDER BY s.revision DESC LIMIT 1`,
               [download[1], download[2]],
             )) as SqlRows<{
@@ -323,6 +351,10 @@ export function createAdminIntakeHandler(
           invalid_notification_payload: 422,
           invalid_delivery_settings: 422,
           invalid_delivery_attestation: 422,
+          invalid_retention_policy: 422,
+          invalid_retention_batch: 422,
+          invalid_retention_receipt: 422,
+          retention_state_conflict: 409,
           delivery_ack_conflict: 409,
           invalid_review_decision: 422,
           request_missing_or_revoked: 409,

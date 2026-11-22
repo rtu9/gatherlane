@@ -163,6 +163,23 @@ export default function Workspace() {
             </Panel>
           )}
           <>
+          {dashboard.role === "owner" && (
+            <Panel heading="Private-file retention">
+              <p>Purging is irreversible. Review your backup and retention policy before selecting either action. Files less than 90 days old are excluded.</p>
+              <button type="button" style={subtle} disabled={busy}
+                onClick={() => {
+                  if (!window.confirm("Queue private files older than 90 days for deletion? Confirm backup and retention obligations first.")) return;
+                  void mutation("/api/admin/retention/queue", {
+                    confirmed: true, retentionDays: 90,
+                  });
+                }}>Queue files older than 90 days</button>
+              <button type="button" style={subtle} disabled={busy}
+                onClick={() => {
+                  if (!window.confirm("Permanently delete the next five queued private files? This cannot be undone.")) return;
+                  void mutation("/api/admin/retention/run", { confirmed: true });
+                }}>Purge up to five queued files</button>
+            </Panel>
+          )}
           {canWrite && (
             <Panel heading="Optional email notices">
               <p>Send queued client status notices to opted-in addresses. Private links and files are never emailed automatically.</p>

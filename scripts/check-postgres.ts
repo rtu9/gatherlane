@@ -79,6 +79,8 @@ try {
     "/tmp/migrations-root/migrations/006_delivery_manual_receipts.sql",
     "-f",
     "/tmp/migrations-root/migrations/007_better_auth_org_mapping.sql",
+    "-f",
+    "/tmp/migrations-root/migrations/008_private_retention.sql",
   );
   await docker(
     "exec",
