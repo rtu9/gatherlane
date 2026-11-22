@@ -15,7 +15,7 @@ export interface TenantOwnerProvision {
  * interface before invoking this function. Neither an untrusted signup nor
  * an ordinary browser request may call this provisioning operation.
  *
- * Apply migrations 001..005 and use a separately permissioned provisioning
+ * Apply migrations 001..007 and use a separately permissioned provisioning
  * database role. An existing owner is never replaced silently.
  */
 export async function provisionTenantOwner(

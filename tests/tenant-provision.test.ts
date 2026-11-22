@@ -5,9 +5,17 @@ import { provisionTenantOwner } from "../src/tenant-provision.ts";
 const org = "0edfb9fc-b33d-4b18-a25b-2bc079de6528";
 function fake(options: { owner?: string; existingRole?: string; inserted?: boolean } = {}) {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  let mappedTenant: string | null = null;
   const pool = { async connect() { return {
     async query(sql: string, values?: unknown[]) {
       calls.push({ sql, values });
+      if (sql.includes("INSERT INTO auth_organization_map")) {
+        mappedTenant = String(values?.[1] ?? "");
+        return { rows: [] };
+      }
+      if (sql.includes("SELECT tenant_id FROM auth_organization_map")) {
+        return { rows: mappedTenant ? [{ tenant_id: mappedTenant }] : [] };
+      }
       if (sql.includes("AND role = 'owner'"))
         return { rows: options.owner ? [{ auth_user_id: options.owner }] : [] };
       if (sql.includes("ON CONFLICT (tenant_id, auth_user_id) DO NOTHING"))
