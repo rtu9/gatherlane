@@ -91,6 +91,8 @@ export function createPublicIntakeHandler(
           private_file_storage_not_configured: 503,
           private_file_cleanup_failed: 503,
           private_storage_write_failed: 503,
+          private_storage_operation_failed: 503,
+          public_intake_commit_uncertain: 503,
           private_upload_malware_scan_failed: 422,
           private_upload_type_not_supported: 422,
           invalid_private_file_encoding: 422,

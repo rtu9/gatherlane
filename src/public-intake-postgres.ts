@@ -72,7 +72,14 @@ export async function withPublicIntakeTransaction<T>(
       tenantId: capability.tenantId,
       requestId: link.id,
     });
-    await client.query("COMMIT");
+    // A dropped connection during COMMIT leaves the transaction outcome
+    // unknown. Never tell a caller that a submit failed and is retryable:
+    // the row may have been committed and the private object must remain.
+    try {
+      await client.query("COMMIT");
+    } catch {
+      throw new Error("public_intake_commit_uncertain");
+    }
     active = false;
     return result;
   } catch (error) {

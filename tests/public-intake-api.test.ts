@@ -178,3 +178,39 @@ test("SQL submission conflict deletes the object and rolls back", async () => {
   assert.equal(deleted, true);
   assert.equal(calls.at(-1), "ROLLBACK");
 });
+
+test("ambiguous database COMMIT never deletes a possibly committed private file", async () => {
+  const calls: string[] = [];
+  let uploaded = 0;
+  let deleted = 0;
+  const pool = { async connect() { return {
+    async query(sql: string) {
+      calls.push(sql);
+      if (sql === "COMMIT") throw new Error("network reset after commit");
+      if (sql.includes("link_sha256 = $1")) return { rows: [{
+        id: requestId, link_expires_at: new Date(Date.now() + 3600_000),
+        link_revoked_at: null,
+      }] };
+      if (sql.includes("SELECT kind, state")) return { rows: [{ kind: "file", state: "pending" }] };
+      if (sql.includes("UPDATE intake_items")) return { rows: [{ revision: 1 }] };
+      return { rows: [] };
+    }, release() {},
+  }; } };
+  const storage = {
+    async put() { uploaded++; },
+    async delete() { deleted++; },
+  };
+  const scanner = { scan: async () => ({ verdict: "clean" as const, engine: "test" }) };
+  const response = await createPublicIntakeHandler(pool, storage, scanner)(
+    new Request(base + "/api/public/" + token + "/items/" + itemId + "/submit", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "brief.txt", base64: Buffer.from("possibly committed").toString("base64"),
+      }),
+    }),
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "public_intake_commit_uncertain" });
+  assert.equal(uploaded, 1);
+  assert.equal(deleted, 0, "never remove a file that a committed submission might reference");
+});
