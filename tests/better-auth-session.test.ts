@@ -58,3 +58,19 @@ test("never accepts a tenant header in place of the official session", async () 
   assert.equal(await f.verify(request), null);
   assert.equal(f.forwarded.length, 1);
 });
+
+test("opaque Better Auth organization ID resolves to a server-provisioned tenant", async () => {
+  let requestedOrg = "";
+  const org = "org_nanoid_7HjKx1";
+  const verifier = createBetterAuthSessionVerifier({
+    api: { async getSession() {
+      return { user: { id: "user" }, session: {
+        id: "session", activeOrganizationId: org,
+        expiresAt: new Date(Date.now() + 60_000),
+      } };
+    } },
+  }, async id => { requestedOrg = id; return tenantId; });
+  const principal = await verifier(new Request(url));
+  assert.equal(requestedOrg, org);
+  assert.equal(principal?.tenantId, tenantId);
+});

@@ -26,7 +26,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * Better Auth session; PostgreSQL separately rechecks membership/role in
  * withBetterAuthTenantTransaction at every request.
  */
-export function createBetterAuthSessionVerifier(auth: BetterAuthServerSessionPort) {
+export function createBetterAuthSessionVerifier(
+  auth: BetterAuthServerSessionPort,
+  resolveTenant?: (organizationId: string) => Promise<string | null>,
+) {
   return async function verify(request: Request): Promise<BetterAuthIdentity | null> {
     const result = await auth.api.getSession({ headers: request.headers });
     if (!result || !result.session || !result.user) return null;
@@ -39,15 +42,24 @@ export function createBetterAuthSessionVerifier(auth: BetterAuthServerSessionPor
     if (
       typeof userId !== "string" || userId.length < 1 || userId.length > 512 ||
       typeof result.session.id !== "string" || result.session.id.length < 1 ||
-      typeof organization !== "string" || !UUID.test(organization) ||
+      typeof organization !== "string" ||
+      organization.length < 1 || organization.length > 512 ||
       !Number.isFinite(expiresAt) || expiresAt <= Date.now()
     ) return null;
+
+    // Production resolves the signed Better Auth organization ID through
+    // an operator-provisioned mapping; an opaque/nanoid ID is never treated
+    // as a PostgreSQL tenant identifier.
+    const tenantId = resolveTenant
+      ? await resolveTenant(organization)
+      : (UUID.test(organization) ? organization : null);
+    if (!tenantId || !UUID.test(tenantId)) return null;
 
     return {
       authenticated: true,
       source: "better-auth",
       authUserId: userId,
-      tenantId: organization,
+      tenantId,
     };
   };
 }

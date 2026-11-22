@@ -65,3 +65,16 @@ test("invalid identity or tenant fails before database access", async () => {
   }), /invalid_tenant_provisioning_input/);
   assert.equal(f.calls.length, 0);
 });
+
+test("opaque Better Auth IDs can use a separate internal tenant UUID", async () => {
+  const f = fake();
+  await provisionTenantOwner(f.pool, {
+    organizationId: "org_nanoid_qwerty-123", authUserId: "owner-user",
+    displayName: "External organization",
+  });
+  const insertion = f.calls.find(c => c.sql.includes("INSERT INTO auth_organization_map"));
+  assert.ok(insertion);
+  assert.equal(insertion.values?.[0], "org_nanoid_qwerty-123");
+  assert.match(String(insertion.values?.[1]),
+    /^[0-9a-f]{8}-[0-9a-f-]{27}$/i);
+});

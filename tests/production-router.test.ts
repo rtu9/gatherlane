@@ -18,6 +18,8 @@ function fake(allow: ProductionIntakeServices["allowPublicRequest"]) {
       return {
         async query(statement: string, values?: unknown[]) {
           sql.push(statement);
+          if (statement.includes("auth_organization_map"))
+            return { rows: [{ tenant_id: tenant }] };
           if (statement.includes("tenant_auth_members")) return { rows: [{ role: "admin" }] };
           if (statement.includes("link_sha256 = $1")) {
             const expected = createHash("sha256").update(token).digest();

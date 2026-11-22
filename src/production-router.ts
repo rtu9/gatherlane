@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { SqlPool } from "./tenant-transaction.ts";
 import type { BetterAuthServerSessionPort } from "./better-auth-session.ts";
 import { createBetterAuthSessionVerifier } from "./better-auth-session.ts";
+import { createPostgresOrganizationResolver } from "./auth-organization-map.ts";
 import { createAdminIntakeHandler } from "./admin-intake-api.ts";
 import { createPublicIntakeHandler } from "./public-intake-api.ts";
 import { json } from "./shared.ts";
@@ -29,7 +30,9 @@ export interface ProductionIntakeServices {
 
 export function createProductionIntakeRouter(services: ProductionIntakeServices) {
   const admin = createAdminIntakeHandler(
-    services.pool, createBetterAuthSessionVerifier(services.auth),
+    services.pool, createBetterAuthSessionVerifier(
+      services.auth, createPostgresOrganizationResolver(services.pool),
+    ),
     services.storage, services.mail,
   );
   const publicIntake = createPublicIntakeHandler(services.pool, services.storage, services.scanner);
