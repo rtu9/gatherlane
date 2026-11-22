@@ -26,6 +26,7 @@ test("confirmed delivery requires expired lease, compare-and-set and audit", asy
   const f = fake();
   await confirmUncertainDelivery(f.client, scope, deliveryId, 1, "email_receipt_12345");
   assert.ok(f.statements[0]!.sql.includes("state='leased'"));
+  assert.ok(f.statements[0]!.sql.includes("provider_message_id=$3"));
   assert.ok(f.statements[0]!.sql.includes("leased_until < now()"));
   assert.deepEqual(f.statements[0]!.args,
     [deliveryId, 1, "email_receipt_12345", "operator"]);

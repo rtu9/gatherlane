@@ -121,7 +121,8 @@ export async function confirmUncertainDelivery(
   const updated = (await client.query(
     `UPDATE delivery_outbox
      SET state='sent',leased_until=NULL,
-         manual_provider_id=$3,manual_confirmed_by=$4
+         manual_provider_id=$3,manual_confirmed_by=$4,
+         provider_message_id=$3
      WHERE tenant_id=current_setting('app.tenant_id')::uuid
        AND id=$1 AND attempts=$2 AND state='leased'
        AND leased_until < now() RETURNING id`,
