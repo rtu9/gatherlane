@@ -174,6 +174,7 @@ test("review uses tenant-scoped CAS and rolls back on competing decision", async
       reviewIntakeItem(tx, scope, {
         requestId,
         itemId: "db7dd44e-5c06-4261-aa92-df87e7c6689d",
+        revision: 1,
         decision: "rejected",
         reason: "Please update the asset",
       }),

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { withBetterAuthTenantTransaction } from "../../src/better-auth-tenant.ts";
-import { createIntakeRequest, renewIntakeRequestLink } from "../../src/intake-postgres.ts";
+import {
+  createIntakeRequest,
+  renewIntakeRequestLink,
+  reviewIntakeItem,
+} from "../../src/intake-postgres.ts";
 import { createPublicIntakeHandler } from "../../src/public-intake-api.ts";
 
 export async function checkPublicIntake(port: number, password: string): Promise<void> {
@@ -50,6 +54,20 @@ export async function checkPublicIntake(port: number, password: string): Promise
       );
     const results = await Promise.all([submit(), submit()]);
     assert.deepEqual(results.map((response) => response.status).sort(), [200, 409]);
+    const review = (revision: number, decision: "approved" | "rejected") =>
+      withBetterAuthTenantTransaction(pool, identity, (client, scope) =>
+        reviewIntakeItem(client, scope, {
+          requestId: created.id,
+          itemId: intake.items[0]!.id,
+          revision,
+          decision,
+          reason: "Please revise",
+        }),
+      );
+    await review(1, "rejected");
+    assert.equal((await submit()).status, 200);
+    await assert.rejects(review(1, "approved"), /review_conflict_or_missing/);
+    await review(2, "approved");
     const renewed = await withBetterAuthTenantTransaction(pool, identity, (client, scope) =>
       renewIntakeRequestLink(client, scope, created.id, 1),
     );

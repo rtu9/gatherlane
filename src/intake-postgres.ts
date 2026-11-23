@@ -138,9 +138,17 @@ export async function renewIntakeRequestLink(
 export async function reviewIntakeItem(
   client: SqlClient,
   scope: TenantScope,
-  input: { requestId: string; itemId: string; decision: "approved" | "rejected"; reason?: string },
+  input: {
+    requestId: string;
+    itemId: string;
+    revision: number;
+    decision: "approved" | "rejected";
+    reason?: string;
+  },
 ): Promise<void> {
   requireTenantRole(scope, ["owner", "admin", "reviewer"]);
+  if (!Number.isSafeInteger(input.revision) || input.revision < 1 || input.revision > 2147483647)
+    throw new Error("invalid_review_revision");
   if (input.decision !== "approved" && input.decision !== "rejected")
     throw new Error("invalid_review_decision");
   const rejection = input.decision === "rejected" ? requiredText(input.reason || "", 1, 300) : null;
@@ -149,9 +157,9 @@ export async function reviewIntakeItem(
        approved_by = CASE WHEN $1 = 'approved' THEN $3 ELSE NULL END,
        approved_at = CASE WHEN $1 = 'approved' THEN now() ELSE NULL END
      WHERE tenant_id = current_setting('app.tenant_id')::uuid
-       AND request_id = $4 AND id = $5 AND state = 'submitted'
+       AND request_id = $4 AND id = $5 AND state = 'submitted' AND revision = $6
      RETURNING id`,
-    [input.decision, rejection, scope.authUserId, input.requestId, input.itemId],
+    [input.decision, rejection, scope.authUserId, input.requestId, input.itemId, input.revision],
   )) as SqlResult<{ id: string }>;
   if (changed.rows.length !== 1) throw new Error("review_conflict_or_missing");
   await client.query(
