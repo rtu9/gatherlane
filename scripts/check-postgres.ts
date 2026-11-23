@@ -1,27 +1,32 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { checkPublicIntake } from "../tests/db/public-intake.ts";
 const exec = promisify(execFile);
 const name = "tenant-isolation-" + randomUUID();
+const password = randomBytes(24).toString("hex");
 const image =
   "postgres:17-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7";
 async function docker(...args: string[]) {
-  const { stdout, stderr } = await exec("docker", args, { maxBuffer: 8 * 1024 * 1024 });
+  const { stdout, stderr } = await exec("docker", args, {
+    maxBuffer: 8 * 1024 * 1024,
+    env: { ...process.env, POSTGRES_PASSWORD: password },
+  });
   if (stdout) process.stdout.write(stdout);
   if (stderr) process.stderr.write(stderr);
 }
-// No host port, external database, or application credential is used.
+// Docker assigns an ephemeral port bound to loopback for the real SQL adapter.
 try {
   await docker(
     "run",
     "-d",
     "--name",
     name,
-    "--network",
-    "none",
+    "-p",
+    "127.0.0.1::5432",
     "-e",
-    "POSTGRES_HOST_AUTH_METHOD=trust",
+    "POSTGRES_PASSWORD",
     image,
   );
   let ready = false;
@@ -86,6 +91,26 @@ try {
     "-f",
     "/tmp/tests/isolation.sql",
   );
+  await exec("docker", [
+    "exec",
+    "-e",
+    "PGOPTIONS=-c log_statement=none",
+    name,
+    "psql",
+    "-X",
+    "-U",
+    "postgres",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    `ALTER ROLE isolation_app LOGIN PASSWORD '${password}'`,
+  ]).catch(() => {
+    throw new Error("Could not configure disposable PostgreSQL role");
+  });
+  const { stdout } = await exec("docker", ["port", name, "5432/tcp"]);
+  const port = /^127\.0\.0\.1:(\d+)$/.exec(stdout.trim())?.[1];
+  if (!port) throw new Error("Could not resolve disposable PostgreSQL loopback port");
+  await checkPublicIntake(Number(port), password);
 } finally {
   await docker("rm", "-fv", name);
 }

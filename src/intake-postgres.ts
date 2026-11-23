@@ -17,7 +17,10 @@ export interface CreatedIntakeRequest {
   expiresAt: string;
 }
 const KINDS = new Set<ItemKind>(["text", "url", "file"]);
-function issueCapability(tenantId: string, lifetimeDays: number): {
+function issueCapability(
+  tenantId: string,
+  lifetimeDays: number,
+): {
   token: string;
   tokenHash: Buffer;
   expiresAt: Date;
@@ -33,7 +36,6 @@ function issueCapability(tenantId: string, lifetimeDays: number): {
     expiresAt: new Date(Date.now() + lifetimeDays * 86_400_000),
   };
 }
-
 
 function requiredText(value: string, min: number, max: number): string {
   if (typeof value !== "string") throw new Error("invalid_intake_text");
@@ -99,7 +101,6 @@ export async function createIntakeRequest(
   );
   return { id, token, expiresAt: expiresAt.toISOString() };
 }
-
 
 /**
  * Rotate a live request's public capability without changing its items,

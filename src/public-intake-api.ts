@@ -20,7 +20,10 @@ export function createPublicIntakeHandler(pool: SqlPool): (request: Request) => 
       requireOrigin(request);
       const path = new URL(request.url).pathname;
       const read = /^\/api\/public\/([^/]+)$/.exec(path);
-      const submit = /^\/api\/public\/([^/]+)\/items\/([0-9a-f-]{36})\/submit$/i.exec(path);
+      const submit =
+        /^\/api\/public\/([^/]+)\/items\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/submit$/i.exec(
+          path,
+        );
       if (read && request.method === "GET") {
         const data = await withPublicIntakeTransaction(pool, read[1]!, readPublicIntake);
         return json(data);
@@ -30,14 +33,13 @@ export function createPublicIntakeHandler(pool: SqlPool): (request: Request) => 
         // HTML form parsing. SQL verifies capability proof and tenant scope.
         const payload = await body(request, 4096);
         const answer = payload.answer;
-        const result = await withPublicIntakeTransaction(
-          pool,
-          submit[1]!,
-          (client, scope) => submitPublicIntakeText(client, scope, submit[2]!, answer),
+        const result = await withPublicIntakeTransaction(pool, submit[1]!, (client, scope) =>
+          submitPublicIntakeText(client, scope, submit[2]!, answer),
         );
         return json(result);
       }
-      if (read || submit) return json({ error: "method_not_allowed" }, 405, { Allow: read ? "GET" : "POST" });
+      if (read || submit)
+        return json({ error: "method_not_allowed" }, 405, { Allow: read ? "GET" : "POST" });
       return json({ error: "not_found" }, 404);
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, error.status);

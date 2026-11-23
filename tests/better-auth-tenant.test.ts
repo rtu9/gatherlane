@@ -85,13 +85,14 @@ test("tenant membership is read under transaction-local RLS and commits", async 
   assert.equal(f.releases, 1);
 });
 
-
 test("owner rotates an intake capability and the database stores only its new hash", async () => {
   const f = fake("owner");
   const original = await withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
     createIntakeRequest(tx, scope, {
-      title: "Brand intake", clientLabel: "Test client",
-      items: [{ label: "Asset", kind: "text" }], linkLifetimeDays: 7,
+      title: "Brand intake",
+      clientLabel: "Test client",
+      items: [{ label: "Asset", kind: "text" }],
+      linkLifetimeDays: 7,
     }),
   );
   const rotated = await withBetterAuthTenantTransaction(f.pool, identity, (tx, scope) =>
@@ -104,10 +105,7 @@ test("owner rotates an intake capability and the database stores only its new ha
   assert.ok(change.sql.includes("link_revoked_at IS NULL"));
   assert.ok(change.sql.includes("current_setting('app.tenant_id')"));
   assert.equal(Buffer.isBuffer(change.args?.[0]), true);
-  assert.deepEqual(
-    change.args?.[0],
-    createHash("sha256").update(rotated.token).digest(),
-  );
+  assert.deepEqual(change.args?.[0], createHash("sha256").update(rotated.token).digest());
   assert.equal(change.args?.[2], requestId);
   assert.ok(f.calls.some((entry) => entry.sql.includes("'request.link_renewed'")));
 });
