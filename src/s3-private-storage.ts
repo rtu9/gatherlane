@@ -27,6 +27,11 @@ function hmac(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data).digest();
 }
 
+// Cancel unread bodies without making a rejected request wait on provider cleanup.
+function discardBody(response: Response): void {
+  if (response.body) void response.body.cancel().catch(() => {});
+}
+
 /** Signed, private, AES-256 server-side encrypted S3-compatible object writes. */
 export function createS3PrivateStorage(config: S3Credentials): PrivateObjectStorage {
   const endpoint = new URL(config.endpoint);
@@ -82,16 +87,22 @@ export function createS3PrivateStorage(config: S3Credentials): PrivateObjectStor
       signal: AbortSignal.timeout(timeoutMs),
       ...(file ? { body: Buffer.from(file.bytes) as unknown as BodyInit } : {}),
     });
-    if (!response.ok) throw new Error("private_storage_operation_failed");
+    if (!response.ok) {
+      discardBody(response);
+      throw new Error("private_storage_operation_failed");
+    }
     return response;
   }
   return {
-    async put(key, file) { await execute("PUT", key, file); },
-    async delete(key) { await execute("DELETE", key); },
+    async put(key, file) { discardBody(await execute("PUT", key, file)); },
+    async delete(key) { discardBody(await execute("DELETE", key)); },
     async get(key) {
       const response = await execute("GET", key);
       const advertised = Number(response.headers.get("content-length") || 0);
-      if (advertised > 1_000_000) throw new Error("private_storage_read_too_large");
+      if (advertised > 1_000_000) {
+        discardBody(response);
+        throw new Error("private_storage_read_too_large");
+      }
       const reader = response.body?.getReader();
       if (!reader) throw new Error("private_storage_empty_response");
       const parts: Uint8Array[] = [];

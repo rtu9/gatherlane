@@ -58,7 +58,7 @@ test("private download rejects oversized remote responses", async () => {
   await assert.rejects(store.get!(key), /private_storage_read_too_large/);
 });
 
-test("private storage enforces a bounded request deadline, even for streamed reads", async () => {
+test("private storage enforces a bounded request deadline before headers", { timeout: 1000 }, async () => {
   let observed: AbortSignal | undefined;
   const storage = createS3PrivateStorage({
     ...config,timeoutMs:50,fetchImpl:async (_url,init) => {
@@ -73,12 +73,56 @@ test("private storage enforces a bounded request deadline, even for streamed rea
       throw new Error("unreachable");
     },
   });
-  await assert.rejects(storage.delete(key),/request_aborted_by_timeout/);
-  assert.equal(observed?.aborted,true);
+  // AbortSignal.timeout uses an unref'ed timer; the fixture has no live socket.
+  const keepAlive = setInterval(() => {}, 100);
+  try {
+    await assert.rejects(storage.delete(key),/request_aborted_by_timeout/);
+    assert.equal(observed?.aborted,true);
+  } finally { clearInterval(keepAlive); }
 });
 test("invalid private storage timeouts fail before a network call",()=>{
   assert.throws(()=>createS3PrivateStorage({...config,timeoutMs:0}),
     /invalid_private_storage_timeout/);
   assert.throws(()=>createS3PrivateStorage({...config,timeoutMs:60000}),
     /invalid_private_storage_timeout/);
+});
+
+test("private storage rejects a response body stalled after headers", { timeout: 1000 }, async () => {
+  let observed: AbortSignal | undefined;
+  const storage = createS3PrivateStorage({ ...config, timeoutMs: 50, fetchImpl: async (_, init) => {
+    observed = init?.signal instanceof AbortSignal ? init.signal : undefined;
+    assert.ok(observed);
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1]));
+        observed!.addEventListener("abort", () => controller.error(new Error("stream_aborted_by_timeout")), { once: true });
+      },
+    }));
+  }});
+  const keepAlive = setInterval(() => {}, 100);
+  try {
+    await assert.rejects(storage.get!(key), /stream_aborted_by_timeout/);
+    assert.equal(observed?.aborted, true);
+  } finally { clearInterval(keepAlive); }
+});
+
+test("private storage cancels unread response bodies on rejection and non-read success", async () => {
+  for (const status of [200, 403]) {
+    let cancelled = false;
+    const storage = createS3PrivateStorage({ ...config, fetchImpl: async () =>
+      new Response(new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }), { status }) });
+    if (status === 200) await storage.delete(key);
+    else await assert.rejects(storage.get!(key), /private_storage_operation_failed/);
+    assert.equal(cancelled, true, `unread response body at status ${status}`);
+  }
+});
+
+test("private storage cancels an oversized advertised response before reading", async () => {
+  let cancelled = false;
+  const storage = createS3PrivateStorage({ ...config, fetchImpl: async () =>
+    new Response(new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }), {
+      headers: { "content-length": "1000001" },
+    }) });
+  await assert.rejects(storage.get!(key), /private_storage_read_too_large/);
+  assert.equal(cancelled, true);
 });
