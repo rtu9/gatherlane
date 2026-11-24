@@ -1,3 +1,4 @@
+import { discardProviderResponse, readBoundedResponse } from "./bounded-response.ts";
 import type { BetterAuthServerSessionPort } from "./better-auth-session.ts";
 
 export interface BetterAuthRemoteConfig {
@@ -36,8 +37,9 @@ export function createRemoteBetterAuthPort(
           throw new Error("invalid_session_cookie");
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
+        let response: Response | undefined;
         try {
-          const response = await fetchImpl(endpoint, {
+          response = await fetchImpl(endpoint, {
             method: "GET",
             redirect: "error",
             cache: "no-store",
@@ -53,10 +55,7 @@ export function createRemoteBetterAuthPort(
           const contentType = response.headers.get("content-type") ?? "";
           if (!contentType.startsWith("application/json"))
             throw new Error("better_auth_invalid_response");
-          if (Number(response.headers.get("content-length") || 0) > 8192)
-            throw new Error("better_auth_invalid_response");
-          const raw = await response.text();
-          if (raw.length > 8192) throw new Error("better_auth_invalid_response");
+          const raw = await readBoundedResponse(response, 8192);
           const session = JSON.parse(raw) as {
             user?: { id?: unknown };
             session?: { id?: unknown; expiresAt?: unknown; activeOrganizationId?: unknown };
@@ -64,6 +63,8 @@ export function createRemoteBetterAuthPort(
           if (!session || typeof session !== "object") return null;
           return session;
         } catch (error) {
+          if (error instanceof Error && error.message === "provider_response_too_large")
+            throw new Error("better_auth_invalid_response");
           if (error instanceof Error && (
             error.message === "invalid_session_cookie" ||
             error.message === "better_auth_invalid_response" ||
@@ -71,6 +72,7 @@ export function createRemoteBetterAuthPort(
           )) throw error;
           throw new Error("better_auth_service_unavailable");
         } finally {
+          if (response) discardProviderResponse(response);
           clearTimeout(timer);
         }
       },

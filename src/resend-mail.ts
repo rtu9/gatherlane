@@ -1,3 +1,5 @@
+import { discardProviderResponse, readBoundedResponse } from "./bounded-response.ts";
+
 export interface TransactionalEmail {
   send(input: {
     to: string;
@@ -18,6 +20,9 @@ export function createResendMailAdapter(config: {
   if (!config.apiKey.startsWith("re_") || config.apiKey.length < 12 ||
       !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(config.from))
     throw new Error("invalid_notification_sender");
+  const timeoutMs = config.timeoutMs ?? 8000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 30000)
+    throw new Error("invalid_notification_timeout");
   const fetchImpl = config.fetchImpl ?? fetch;
   return {
     async send(input) {
@@ -27,9 +32,10 @@ export function createResendMailAdapter(config: {
           !/^[a-zA-Z0-9._:\/-]{8,200}$/.test(input.idempotencyKey))
         throw new Error("invalid_notification_payload");
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), config.timeoutMs ?? 8000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let response: Response | undefined;
       try {
-        const response = await fetchImpl("https://api.resend.com/emails", {
+        response = await fetchImpl("https://api.resend.com/emails", {
           method: "POST", redirect: "error", signal: controller.signal,
           headers: {
             authorization: "Bearer " + config.apiKey,
@@ -42,7 +48,7 @@ export function createResendMailAdapter(config: {
           }),
         });
         if (!response.ok) throw new Error("notification_send_uncertain");
-        const payload = await response.json() as { id?: unknown };
+        const payload = JSON.parse(await readBoundedResponse(response, 8192)) as { id?: unknown };
         if (typeof payload.id !== "string" || !payload.id.trim() ||
             payload.id.length > 128) throw new Error("notification_send_uncertain");
         return { providerId: payload.id };
@@ -50,7 +56,10 @@ export function createResendMailAdapter(config: {
         // A network error might happen AFTER provider acceptance. This event
         // remains leased; never automatically resend an ambiguous notice.
         throw new Error("notification_send_uncertain");
-      } finally { clearTimeout(timer); }
+      } finally {
+        if (response) discardProviderResponse(response);
+        clearTimeout(timer);
+      }
     },
   };
 }
