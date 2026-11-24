@@ -57,3 +57,28 @@ test("private download rejects oversized remote responses", async () => {
     new Response(Buffer.alloc(1_000_001) as unknown as BodyInit, { status: 200 }) });
   await assert.rejects(store.get!(key), /private_storage_read_too_large/);
 });
+
+test("private storage enforces a bounded request deadline, even for streamed reads", async () => {
+  let observed: AbortSignal | undefined;
+  const storage = createS3PrivateStorage({
+    ...config,timeoutMs:50,fetchImpl:async (_url,init) => {
+      observed = init?.signal instanceof AbortSignal ? init.signal : undefined;
+      assert.ok(observed);
+      // Simulate an upstream service that honors AbortSignal but never replies.
+      await new Promise<never>((_resolve,reject)=>{
+        observed!.addEventListener("abort",()=>reject(
+          new Error("request_aborted_by_timeout"),
+        ),{once:true});
+      });
+      throw new Error("unreachable");
+    },
+  });
+  await assert.rejects(storage.delete(key),/request_aborted_by_timeout/);
+  assert.equal(observed?.aborted,true);
+});
+test("invalid private storage timeouts fail before a network call",()=>{
+  assert.throws(()=>createS3PrivateStorage({...config,timeoutMs:0}),
+    /invalid_private_storage_timeout/);
+  assert.throws(()=>createS3PrivateStorage({...config,timeoutMs:60000}),
+    /invalid_private_storage_timeout/);
+});

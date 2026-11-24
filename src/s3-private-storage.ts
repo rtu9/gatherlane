@@ -15,6 +15,8 @@ export interface S3Credentials {
   sessionToken?: string;
   fetchImpl?: typeof fetch;
   now?: () => Date;
+  /** Upper bound on each private storage request, including response body. */
+  timeoutMs?: number;
 }
 const UUID_COMPONENT = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const validKey = new RegExp("^" + UUID_COMPONENT + "(?:/" + UUID_COMPONENT + "){3}$", "i");
@@ -37,6 +39,9 @@ export function createS3PrivateStorage(config: S3Credentials): PrivateObjectStor
       config.secretAccessKey.length < 24)
     throw new Error("invalid_private_storage_configuration");
   const fetchImpl = config.fetchImpl ?? fetch;
+  const timeoutMs = config.timeoutMs ?? 12000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 30000)
+    throw new Error("invalid_private_storage_timeout");
   const now = config.now ?? (() => new Date());
   async function execute(method: "PUT" | "DELETE" | "GET", key: string, file?: VerifiedPrivateUpload): Promise<Response> {
     if (!validKey.test(key) || key.includes("..")) throw new Error("invalid_private_object_key");
@@ -72,6 +77,9 @@ export function createS3PrivateStorage(config: S3Credentials): PrivateObjectStor
       scope + ", SignedHeaders=" + signedHeaders + ", Signature=" + signature;
     const response = await fetchImpl(requestUrl, {
       method, headers, redirect: "error",
+      // The same deadline remains attached while GET streams its body.
+      // A stalled S3 operation must not hold a tenant transaction forever.
+      signal: AbortSignal.timeout(timeoutMs),
       ...(file ? { body: Buffer.from(file.bytes) as unknown as BodyInit } : {}),
     });
     if (!response.ok) throw new Error("private_storage_operation_failed");
