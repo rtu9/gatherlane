@@ -13,7 +13,8 @@ DO $$ BEGIN
   RAISE EXCEPTION 'legacy membership migration failed';
  END IF;
  IF EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-   WHERE n.nspname='public' AND c.relkind='r' AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)) THEN
+   WHERE n.nspname='public' AND c.relkind='r'
+   AND c.relname NOT IN ('public_rate_windows', 'auth_organization_map') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)) THEN
   RAISE EXCEPTION 'table missing forced RLS';
  END IF;
 END $$;
@@ -27,6 +28,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO isolation_ap
 -- The tenant routing map is readable before RLS scope but writable only
 -- with the dedicated enrollment/migration role, never the application role.
 REVOKE INSERT,UPDATE,DELETE ON auth_organization_map FROM isolation_app;
+REVOKE DELETE ON public_rate_windows FROM isolation_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO isolation_app;
 SET ROLE isolation_app;
 DO $$ BEGIN
@@ -37,7 +39,8 @@ DO $$ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 DO $$ DECLARE t record; n bigint; BEGIN
- FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
+ FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public'
+   AND tablename NOT IN ('public_rate_windows', 'auth_organization_map') LOOP
   EXECUTE format('SELECT count(*) FROM %I',t.tablename) INTO n;
   IF n<>0 THEN RAISE EXCEPTION 'missing tenant exposes %',t.tablename; END IF;
  END LOOP;

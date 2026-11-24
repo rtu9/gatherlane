@@ -33,12 +33,12 @@ function fakeDb(opts: { recipient?: string | null; failAck?: boolean } = {}) {
           }
           if (sql.includes("SELECT client_email FROM intake_requests"))
             return { rows: [{ client_email: opts.recipient ?? null }] };
-          if (sql.includes("state='sent'")) {
+          if (sql.includes("provider_message_id = $3") || sql.includes("state='dead'")) {
             return { rows: opts.failAck ? [] : [{ id: "delivery" }] };
           }
           return { rows: [] };
         },
-        release() { log.push("RELEASE"); },
+        release() { log.push("RELEASE"); argHistory.push(undefined); },
       };
     },
   };

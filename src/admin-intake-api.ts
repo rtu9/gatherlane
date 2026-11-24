@@ -343,6 +343,7 @@ export function createAdminIntakeHandler(
         await withBetterAuthTenantTransaction(
           pool, identity, (client, scope) => reviewIntakeItem(client, scope, {
             requestId: review[1]!, itemId: review[2]!,
+            revision: typeof data.revision === "number" ? data.revision : NaN,
             decision: data.decision as "approved" | "rejected",
             reason: data.reason as string | undefined,
           }),
@@ -373,6 +374,7 @@ export function createAdminIntakeHandler(
           invalid_review_decision: 422,
           request_missing_or_revoked: 409,
           review_conflict_or_missing: 409,
+          invalid_review_revision: 400,
           intake_insert_failed: 503,
           private_storage_operation_failed: 503,
           private_storage_read_too_large: 503,

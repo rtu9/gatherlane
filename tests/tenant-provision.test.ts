@@ -69,7 +69,7 @@ test("already provisioned owner is idempotent without duplicate audit", async ()
 test("invalid identity or tenant fails before database access", async () => {
   const f = fake();
   await assert.rejects(provisionTenantOwner(f.pool, {
-    organizationId: "spoof", authUserId: "owner-user", displayName: "Workspace",
+    organizationId: " ", authUserId: "owner-user", displayName: "Workspace",
   }), /invalid_tenant_provisioning_input/);
   assert.equal(f.calls.length, 0);
 });

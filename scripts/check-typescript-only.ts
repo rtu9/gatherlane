@@ -4,10 +4,27 @@ import { fileURLToPath } from "node:url";
 
 // Generated runtime bundles and dependencies are not first-party source.
 const skippedDirectories = new Set([
-  ".git", ".next", ".output", ".turbo", "node_modules", "dist", "build", "coverage",
-  "playwright-report", "test-results",
+  ".git",
+  ".next",
+  ".output",
+  ".turbo",
+  "node_modules",
+  "dist",
+  "build",
+  "coverage",
+  "playwright-report",
+  "test-results",
 ]);
-const sourceRoots = ["app", "agent", "components", "identity", "scripts", "src", "tests", "packages"];
+const sourceRoots = [
+  "app",
+  "agent",
+  "components",
+  "identity",
+  "scripts",
+  "src",
+  "tests",
+  "packages",
+];
 const javascriptExtensions = new Set([".js", ".jsx", ".mjs", ".cjs"]);
 
 /** Find first-party JavaScript source, ignoring dependency and build output directories. */

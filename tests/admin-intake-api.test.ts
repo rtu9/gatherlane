@@ -120,7 +120,7 @@ test("revoke and review require tenant membership and emit audit inside transact
   assert.equal(revoke.status, 200);
   const review = await f.handler(new Request(base + "/api/admin/requests/" + requestId
     + "/items/" + itemId + "/review", {
-    method: "POST", headers, body: JSON.stringify({ decision: "approved" }),
+    method: "POST", headers, body: JSON.stringify({ decision: "approved", revision: 1 }),
   }));
   assert.equal(review.status, 200);
   assert.ok(f.calls.filter(x => x.sql.includes("INSERT INTO audit_events")).length >= 2);

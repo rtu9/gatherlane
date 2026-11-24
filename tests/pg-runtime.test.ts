@@ -6,7 +6,7 @@ test("production DSN must point to a credentialed, remote PostgreSQL server", ()
   const cfg = postgresRuntimeOptions(
     "postgresql://app:pass@database.example.test:5432/gatherlane?sslmode=require",
   );
-  assert.equal(cfg.ssl && cfg.ssl.rejectUnauthorized, true);
+  assert.deepEqual(cfg.ssl, { rejectUnauthorized: true });
   assert.equal(cfg.max, 10);
   assert.equal(cfg.connectionString.includes("sslmode="), false);
   assert.throws(
@@ -24,5 +24,5 @@ test("local development supports plain PostgreSQL only on loopback", () => {
   const remote = postgresRuntimeOptions(
     "postgresql://app:pass@db.example.test:5432/gatherlane", false,
   );
-  assert.equal(remote.ssl && remote.ssl.rejectUnauthorized, true);
+  assert.deepEqual(remote.ssl, { rejectUnauthorized: true });
 });

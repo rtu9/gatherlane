@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Shell, Panel, Field, Status, input, button, subtle, colors } from "../../components/Design";
 
-type Item = { id: string; label: string; type: string; status: string; rejection: string };
+type Item = { id: string; label: string; type: string; status: string; rejection: string; revision: number };
 type RequestSummary = {
   id: string; title: string; client: string; expiresAt: string;
   revokedAt: string | null; items: Item[];
@@ -293,7 +293,7 @@ export default function Workspace() {
                         <button style={subtle} disabled={busy}
                           onClick={() => void mutation(
                             "/api/admin/requests/" + request.id + "/items/" + item.id + "/review",
-                            { decision: "approved" },
+                            { decision: "approved", revision: item.revision },
                           )}>Approve</button>
                         <input style={{ ...input, maxWidth: 200 }}
                           aria-label={"Rejection reason for " + item.label}
@@ -303,7 +303,7 @@ export default function Workspace() {
                         <button style={subtle} disabled={busy || !reason[item.id]?.trim()}
                           onClick={() => void mutation(
                             "/api/admin/requests/" + request.id + "/items/" + item.id + "/review",
-                            { decision: "rejected", reason: reason[item.id] },
+                            { decision: "rejected", revision: item.revision, reason: reason[item.id] },
                           )}>Request changes</button>
                       </div>
                     )}

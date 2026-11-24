@@ -29,7 +29,10 @@ export function createPublicIntakeHandler(
       requireOrigin(request);
       const path = new URL(request.url).pathname;
       const read = /^\/api\/public\/([^/]+)$/.exec(path);
-      const submit = /^\/api\/public\/([^/]+)\/items\/([0-9a-f-]{36})\/submit$/i.exec(path);
+      const submit =
+        /^\/api\/public\/([^/]+)\/items\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/submit$/i.exec(
+          path,
+        );
       if (read && request.method === "GET") {
         const data = await withPublicIntakeTransaction(pool, read[1]!, readPublicIntake);
         return json(data);
@@ -37,7 +40,7 @@ export function createPublicIntakeHandler(
       if (submit && request.method === "POST") {
         // JSON-only bounded uploads. Never accept browser-supplied object
         // keys, tenant IDs, scan verdicts, file metadata or media types.
-        const payload = await body(request, 1_400_000);
+        const payload = await body(request, storage && scanner ? 1_400_000 : 4096);
         const fileName = payload.name;
         const encoded = payload.base64;
         if (fileName !== undefined || encoded !== undefined) {
@@ -74,7 +77,8 @@ export function createPublicIntakeHandler(
         );
         return json(result);
       }
-      if (read || submit) return json({ error: "method_not_allowed" }, 405, { Allow: read ? "GET" : "POST" });
+      if (read || submit)
+        return json({ error: "method_not_allowed" }, 405, { Allow: read ? "GET" : "POST" });
       return json({ error: "not_found" }, 404);
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, error.status);
