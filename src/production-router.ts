@@ -39,6 +39,19 @@ export function createProductionIntakeRouter(services: ProductionIntakeServices)
 
   return async function route(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
+    if (path === "/api/health" && request.method === "GET") {
+      try {
+        const client = await services.pool.connect();
+        try {
+          await client.query("SELECT id FROM intake_requests LIMIT 0");
+        } finally {
+          client.release();
+        }
+        return json({ status: "ready" });
+      } catch {
+        return json({ error: "database_unavailable" }, 503);
+      }
+    }
     if (path.startsWith("/api/admin/")) return admin(request);
 
     if (path.startsWith("/api/public/")) {

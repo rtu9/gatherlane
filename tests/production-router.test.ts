@@ -55,6 +55,13 @@ test("unconfigured production endpoint returns 503 and never exposes demo data",
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "production_services_not_configured" });
 });
+test("production readiness checks the intake schema without requiring a user session", async () => {
+  const f = fake(async () => { throw Error("unexpected limiter call"); });
+  const response = await f.router(new Request(domain + "/api/health"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ready" });
+  assert.deepEqual(f.sql, ["SELECT id FROM intake_requests LIMIT 0"]);
+});
 test("durable public limiter denial stops before SQL and does not expose token", async () => {
   let suppliedHash = "";
   const f = fake(async input => {
