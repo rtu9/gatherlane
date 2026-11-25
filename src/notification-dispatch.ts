@@ -39,11 +39,11 @@ function messageFor(type: string): { subject: string; text: string } {
   }
 }
 
-/** Prepare a batch and commit leases BEFORE contacting an external provider. */
+/** Prepare one delivery and commit its lease BEFORE contacting the provider. */
 async function prepareTenantNotifications(
-  client: SqlClient, scope: TenantScope, limit: number,
+  client: SqlClient, scope: TenantScope,
 ): Promise<{ ready: PreparedDelivery[]; skipped: number }> {
-  const deliveries = await claimTenantDeliveries(client, scope, limit, 600);
+  const deliveries = await claimTenantDeliveries(client, scope, 1, 600);
   const ready: PreparedDelivery[] = [];
   let skipped = 0;
   for (const delivery of deliveries) {
@@ -92,13 +92,21 @@ export async function dispatchTenantNotifications(
 ): Promise<{ sent: number; skipped: number; uncertain: number }> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10)
     throw new Error("invalid_delivery_settings");
-  const prepared = await withBetterAuthTenantTransaction(
-    pool, identity,
-    (client, scope) => prepareTenantNotifications(client, scope, limit),
-  );
   let sent = 0;
+  let skipped = 0;
   let uncertain = 0;
-  for (const delivery of prepared.ready) {
+  for (let index = 0; index < limit; index++) {
+    // Refresh database membership and the opted-in recipient before each
+    // admission. A crash or permission loss cannot strand an entire batch.
+    const prepared = await withBetterAuthTenantTransaction(
+      pool, identity, prepareTenantNotifications,
+    );
+    skipped += prepared.skipped;
+    const delivery = prepared.ready[0];
+    if (!delivery) {
+      if (prepared.skipped) continue;
+      break;
+    }
     try {
       const content = messageFor(delivery.eventType);
       const idempotencyKey = "intake:" + identity.tenantId + ":" + delivery.id;
@@ -116,5 +124,5 @@ export async function dispatchTenantNotifications(
       uncertain++;
     }
   }
-  return { sent, skipped: prepared.skipped, uncertain };
+  return { sent, skipped, uncertain };
 }

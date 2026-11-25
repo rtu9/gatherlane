@@ -58,7 +58,7 @@ test("provider send occurs only after the lease transaction commits", async () =
       assert.equal(input.text.includes("https://"), false);
       return { providerId: "resend-ok" };
     },
-  });
+  }, 1);
   assert.deepEqual(result, { sent: 1, skipped: 0, uncertain: 0 });
   assert.equal(sent, 1);
   assert.equal(f.log.filter(x => x === "COMMIT").length, 2);
@@ -72,7 +72,7 @@ test("missing opt-in address skips delivery without provider requests", async ()
   let sent = 0;
   const result = await dispatchTenantNotifications(f.pool, identity, {
     async send() { sent++; return { providerId: "unexpected" }; },
-  });
+  }, 1);
   assert.deepEqual(result, { sent: 0, skipped: 1, uncertain: 0 });
   assert.equal(sent, 0);
   assert.ok(f.log.some(s => s.includes("state='dead'")));
@@ -84,7 +84,7 @@ test("ambiguous delivery keeps an outstanding lease; no retry or ack", async () 
   let attempts = 0;
   const result = await dispatchTenantNotifications(f.pool, identity, {
     async send() { attempts++; throw Error("network timeout after send"); },
-  });
+  }, 1);
   assert.deepEqual(result, { sent: 0, skipped: 0, uncertain: 1 });
   assert.equal(attempts, 1);
   assert.ok(!f.log.some(s => s.includes("state='sent'")));
@@ -96,7 +96,7 @@ test("failed acknowledgment does not relaunch provider delivery", async () => {
   let attempts = 0;
   const result = await dispatchTenantNotifications(f.pool, identity, {
     async send() { attempts++; return { providerId: "accepted" }; },
-  });
+  }, 1);
   assert.deepEqual(result, { sent: 0, skipped: 0, uncertain: 1 });
   assert.equal(attempts, 1);
   assert.ok(f.log.includes("ROLLBACK"));
