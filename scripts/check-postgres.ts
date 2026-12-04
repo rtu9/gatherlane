@@ -123,6 +123,19 @@ try {
   const port = /^127\.0\.0\.1:(\d+)$/.exec(stdout.trim())?.[1];
   if (!port) throw new Error("Could not resolve disposable PostgreSQL loopback port");
   await checkPublicIntake(Number(port), password);
+  await docker(
+    "exec", name, "pg_dump", "-U", "postgres", "-d", "isolation_test",
+    "--format=custom", "--file=/tmp/gatherlane-recovery.dump",
+  );
+  await docker("exec", name, "createdb", "-U", "postgres", "isolation_restore");
+  await docker(
+    "exec", name, "pg_restore", "-U", "postgres", "-d", "isolation_restore",
+    "--exit-on-error", "/tmp/gatherlane-recovery.dump",
+  );
+  await docker(
+    "exec", name, "psql", "-X", "-U", "postgres", "-d", "isolation_restore",
+    "-v", "ON_ERROR_STOP=1", "-f", "/tmp/tests/recovery.sql",
+  );
 } finally {
   await docker("rm", "-fv", name);
 }
