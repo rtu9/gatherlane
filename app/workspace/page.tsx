@@ -23,6 +23,7 @@ type CreatedCapability = { id: string; token: string; expiresAt: string };
 export default function Workspace() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [message, setMessage] = useState("Loading your workspace...");
+  const [signInRequired, setSignInRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [clientLabel, setClientLabel] = useState("");
@@ -55,6 +56,7 @@ export default function Workspace() {
       body: data === undefined ? undefined : JSON.stringify(data),
     });
     const result = await response.json() as T & { error?: string };
+    if (response.status === 401) setSignInRequired(true);
     if (!response.ok) throw new Error(
       response.status === 401 ? "Sign in with your authorized account to continue." :
       result.error || "Request failed",
@@ -64,6 +66,7 @@ export default function Workspace() {
 
   async function refresh() {
     const response = await api<Dashboard>("/api/admin/requests");
+    setSignInRequired(false);
     setDashboard(response);
     if(response.role==="owner"){
       const result=await api<{items:typeof retentionJobs}>("/api/admin/retention/jobs");
@@ -133,7 +136,8 @@ export default function Workspace() {
       description="Tenant-scoped requests, versioned submissions, and controlled approvals."
     >
       <Status message={message} />
-      {capability && (
+      {signInRequired && <a href="/api/workspace/sign-in" style={button}>Sign in</a>}
+      {!signInRequired && capability && (
         <Panel heading="New private client link — copy once">
           <p style={{ overflowWrap: "anywhere" }}>
             {typeof window !== "undefined" ? window.location.origin : ""}
@@ -146,7 +150,7 @@ export default function Workspace() {
           <button style={subtle} type="button" onClick={() => setCapability(null)}>Dismiss</button>
         </Panel>
       )}
-      {dashboard && (
+      {!signInRequired && dashboard && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
           {canWrite && (
             <Panel heading="New request">

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { handleProductionRequest } from "../src/production-bootstrap.ts";
 import {
   createProductionIntakeRouter, productionIntakeHandle,
   type ProductionIntakeServices,
@@ -54,6 +55,21 @@ test("unconfigured production endpoint returns 503 and never exposes demo data",
   const response = await productionIntakeHandle(new Request(domain + "/api/admin/requests"));
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "production_services_not_configured" });
+});
+test("production refuses readiness with identity and database but no private storage", async () => {
+  const env = process.env;
+  process.env = {
+    NODE_ENV: "production",
+    BETTER_AUTH_SERVER_ORIGIN: "https://identity.example.test",
+    DATABASE_URL: "postgresql://fixture:fixture@database.example.test/intake",
+  };
+  try {
+    const response = await handleProductionRequest(new Request(domain + "/api/health"));
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "private_storage_incompletely_configured" });
+  } finally {
+    process.env = env;
+  }
 });
 test("production readiness checks the intake schema without requiring a user session", async () => {
   const f = fake(async () => { throw Error("unexpected limiter call"); });

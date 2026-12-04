@@ -26,9 +26,7 @@ export async function handleProductionRequest(request: Request): Promise<Respons
     try {
       if (new URL(authOrigin).protocol !== "https:")
         return json({ error: "production_services_not_configured" }, 503);
-      const pool = getProductionSqlPool();
       const auth = createRemoteBetterAuthPort({ origin: authOrigin });
-      const allowPublicRequest = createPostgresPublicLimiter(pool);
       const storageEnv = {
         endpoint: process.env.PRIVATE_S3_ENDPOINT,
         region: process.env.PRIVATE_S3_REGION,
@@ -38,22 +36,20 @@ export async function handleProductionRequest(request: Request): Promise<Respons
         sessionToken: process.env.PRIVATE_S3_SESSION_TOKEN,
         scanSocket: process.env.CLAMAV_SOCKET_PATH,
       };
-      const supplied = Object.values(storageEnv).filter(Boolean).length;
-      const required = [
-        storageEnv.endpoint, storageEnv.region, storageEnv.bucket,
-        storageEnv.accessKeyId, storageEnv.secretAccessKey, storageEnv.scanSocket,
-      ];
-      if (supplied && required.some(value => !value))
+      if (
+        !storageEnv.endpoint || !storageEnv.region || !storageEnv.bucket ||
+        !storageEnv.accessKeyId || !storageEnv.secretAccessKey || !storageEnv.scanSocket
+      )
         return json({ error: "private_storage_incompletely_configured" }, 503);
-      const storage = required.every(Boolean) ? createS3PrivateStorage({
-        endpoint: storageEnv.endpoint!,
-        region: storageEnv.region!,
-        bucket: storageEnv.bucket!,
-        accessKeyId: storageEnv.accessKeyId!,
-        secretAccessKey: storageEnv.secretAccessKey!,
+      const storage = createS3PrivateStorage({
+        endpoint: storageEnv.endpoint,
+        region: storageEnv.region,
+        bucket: storageEnv.bucket,
+        accessKeyId: storageEnv.accessKeyId,
+        secretAccessKey: storageEnv.secretAccessKey,
         ...(storageEnv.sessionToken ? { sessionToken: storageEnv.sessionToken } : {}),
-      }) : undefined;
-      const scanner = storage ? createClamAvScanner(storageEnv.scanSocket!) : undefined;
+      });
+      const scanner = createClamAvScanner(storageEnv.scanSocket);
       const enabled = process.env.NOTIFICATION_DELIVERY_ENABLED === "true";
       if (enabled && (!process.env.RESEND_API_KEY || !process.env.NOTIFICATION_FROM))
         return json({ error: "notification_delivery_not_configured" }, 503);
@@ -61,11 +57,12 @@ export async function handleProductionRequest(request: Request): Promise<Respons
         apiKey: process.env.RESEND_API_KEY!,
         from: process.env.NOTIFICATION_FROM!,
       }) : undefined;
+      const pool = getProductionSqlPool();
+      const allowPublicRequest = createPostgresPublicLimiter(pool);
       await assertIntakeDatabaseRole(pool);
       deployed = createProductionIntakeRouter({
         pool, auth, allowPublicRequest,
-        ...(storage ? { storage } : {}),
-        ...(scanner ? { scanner } : {}),
+        storage, scanner,
         ...(mail ? { mail } : {}),
       });
     } catch {

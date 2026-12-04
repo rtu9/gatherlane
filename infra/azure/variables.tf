@@ -74,10 +74,17 @@ variable "settings" {
   description = "Non-secret runtime settings."
   validation {
     condition = alltrue([for key in keys(var.settings) : contains([
-      "BETTER_AUTH_SERVER_ORIGIN", "PRIVATE_S3_ENDPOINT", "PRIVATE_S3_REGION",
+      "BETTER_AUTH_SERVER_ORIGIN", "BETTER_AUTH_SIGN_IN_PATH", "PRIVATE_S3_ENDPOINT", "PRIVATE_S3_REGION",
       "PRIVATE_S3_BUCKET", "NOTIFICATION_DELIVERY_ENABLED", "NOTIFICATION_FROM"
     ], key)])
     error_message = "Only non-secret settings are allowed. Use Key Vault references for credentials."
+  }
+  validation {
+    condition = !contains(keys(var.settings), "BETTER_AUTH_SIGN_IN_PATH") || (
+      can(regex("^/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/?$", lookup(var.settings, "BETTER_AUTH_SIGN_IN_PATH", ""))) &&
+      !contains(["/api/workspace/sign-in", "/api/workspace/sign-in/"], lookup(var.settings, "BETTER_AUTH_SIGN_IN_PATH", ""))
+    )
+    error_message = "Use a same-origin Better Auth sign-in path."
   }
 }
 

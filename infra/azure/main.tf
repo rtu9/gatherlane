@@ -22,6 +22,7 @@ resource "azurerm_container_app" "gatherlane" {
     precondition {
       condition = !var.public_ingress || (
         startswith(lookup(var.settings, "BETTER_AUTH_SERVER_ORIGIN", ""), "https://") &&
+        length(lookup(var.settings, "BETTER_AUTH_SIGN_IN_PATH", "")) > 0 &&
         alltrue([for key in ["PRIVATE_S3_ENDPOINT", "PRIVATE_S3_REGION", "PRIVATE_S3_BUCKET"] :
           length(lookup(var.settings, key, "")) > 0
         ]) &&

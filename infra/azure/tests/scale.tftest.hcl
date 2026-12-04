@@ -28,3 +28,27 @@ run "public_ingress_requires_security_configuration" {
   }
   expect_failures = [azurerm_container_app.gatherlane]
 }
+
+run "public_ingress_with_configured_identity_and_storage" {
+  command = plan
+  variables {
+    public_ingress = true
+    scanner_image  = "fixture.azurecr.io/clamav@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    settings = {
+      BETTER_AUTH_SERVER_ORIGIN = "https://identity.example.test"
+      BETTER_AUTH_SIGN_IN_PATH  = "/identity/sign-in"
+      PRIVATE_S3_ENDPOINT       = "https://storage.example.test"
+      PRIVATE_S3_BUCKET         = "fixture-private"
+      PRIVATE_S3_REGION         = "fixture-region"
+    }
+    key_vault_bindings = {
+      DATABASE_URL                 = "https://fixture.vault.azure.net/secrets/database"
+      PRIVATE_S3_ACCESS_KEY_ID     = "https://fixture.vault.azure.net/secrets/access"
+      PRIVATE_S3_SECRET_ACCESS_KEY = "https://fixture.vault.azure.net/secrets/secret"
+    }
+  }
+  assert {
+    condition     = azurerm_container_app.gatherlane.ingress[0].external_enabled
+    error_message = "The fixture configures the required identity and private storage boundaries."
+  }
+}

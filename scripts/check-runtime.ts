@@ -27,6 +27,7 @@ for (const mode of ["production", "development"] as const) {
       PORT: String(port),
       NITRO_PORT: String(port),
       DEMO_ADMIN_KEY: key,
+      BETTER_AUTH_SIGN_IN_PATH: mode === "production" ? "/identity/sign-in" : "//external.example.test",
     },
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -54,6 +55,10 @@ for (const mode of ["production", "development"] as const) {
     assert.equal(unauthorized.status, mode === "production" ? 503 : 401);
     const authorized = await fetch(origin + adminPath, { headers: { "x-demo-admin-key": key } });
     assert.equal(authorized.status, mode === "production" ? 503 : 200);
+    const signIn = await fetch(origin + "/api/workspace/sign-in", { redirect: "manual" });
+    assert.equal(signIn.status, mode === "production" ? 302 : 503);
+    assert.equal(signIn.headers.get("location"), mode === "production" ? "/identity/sign-in" : null);
+    assert.match(signIn.headers.get("cache-control") ?? "", /no-store/);
     const csrf = await fetch(origin + adminPath, {
       method: "POST",
       headers: {

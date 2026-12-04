@@ -4,7 +4,9 @@
 
 # Gatherlane — client information collection
 
-**PRIVATE REPOSITORY. SOURCE IMPLEMENTED IN TYPESCRIPT/REACT. PRODUCTION RELEASE BLOCKED.**
+The secure intake candidate uses production Better Auth, PostgreSQL, private storage and scanning. The [dated engineering handoff](docs/HANDOFF-2026-11-17-BETTER-AUTH-POSTGRES.md) records the candidate configuration, validation and open release gates.
+
+**Source implemented in TypeScript/React. Production release is gated.**
 
 This is a customer-facing SaaS prototype. There is **no handwritten HTML, JavaScript, or Python application code**; React/TSX and TypeScript sources compile into runtime JavaScript as required by the web platform. YAML, SQL migrations, Dockerfiles, JSON configuration, and XeLaTeX pitches are intentionally retained. **No PPTX. No GitHub Actions. No public repository edits.**
 
