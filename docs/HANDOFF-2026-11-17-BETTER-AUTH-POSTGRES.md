@@ -61,3 +61,9 @@ Provider-backed Terraform validation and the mocked private scale-to-zero and de
 ### 2026-12-04 local database recovery
 
 The disposable PostgreSQL 16 suite now dumps and restores its database into a second database. The restored application role retains RLS and can read its own review revision and confirmed delivery receipts. The test also verifies that the role cannot see another tenant's intake rows. The managed database's encrypted backup, restore time and staging recovery drill remain unverified.
+
+### 2026-12-04 web and agent compatibility
+
+The existing vinext 1.4.5 App Router and Nitro Node build passed, including the built HTTP guard checks. Retain the existing Vite+ toolchain. The standalone Eve project is structurally separate from the intake app. Its model and draft tools do not supply an authenticated tenant session, a durable Workflow World or production policy enforcement. Keep it excluded from hosting until identity, tool permissions, provider/model, durable execution and operational limits have been validated together.
+
+The production dependency audit found one Terser advisory. Updating the locked transitive package cleared the audit. The 122 local checks, vinext/Nitro build and built production/development HTTP checks passed with the patched lockfile.
