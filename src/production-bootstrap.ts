@@ -24,6 +24,8 @@ export async function handleProductionRequest(request: Request): Promise<Respons
       return json({ error: "production_services_not_configured" }, 503);
     }
     try {
+      if (new URL(authOrigin).protocol !== "https:")
+        return json({ error: "production_services_not_configured" }, 503);
       const pool = getProductionSqlPool();
       const auth = createRemoteBetterAuthPort({ origin: authOrigin });
       const allowPublicRequest = createPostgresPublicLimiter(pool);

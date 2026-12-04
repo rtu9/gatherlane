@@ -19,3 +19,9 @@ test-results/
 .vinext/
 next-env.d.ts
 .eve/
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars

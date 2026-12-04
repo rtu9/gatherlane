@@ -14,6 +14,7 @@ const EVENTS = new Set([
   "intake.link_renewed",
   "intake.link_revoked",
 ]);
+const UUID_TEXT = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 
 /**
  * Tenant-scoped claim of pending delivery events. A worker must use a trusted
@@ -36,17 +37,20 @@ export async function claimTenantDeliveries(
        SELECT tenant_id, id FROM delivery_outbox
        WHERE tenant_id = current_setting('app.tenant_id')::uuid
          AND state = 'pending' AND available_at <= now()
+         AND event_type = ANY($2::text[])
+         AND jsonb_typeof(payload->'entityId') = 'string'
+         AND payload->>'entityId' ~* $3
        ORDER BY created_at, id
        FOR UPDATE SKIP LOCKED LIMIT $1
      )
      UPDATE delivery_outbox AS d
      SET state = 'leased', attempts = d.attempts + 1,
-         leased_until = now() + ($2::int * interval '1 second')
+         leased_until = now() + ($4::int * interval '1 second')
      FROM next
      WHERE d.tenant_id = next.tenant_id AND d.id = next.id
        AND d.state = 'pending'
      RETURNING d.id, d.event_type, d.payload, d.attempts`,
-    [batchSize, leaseSeconds],
+    [batchSize, [...EVENTS], UUID_TEXT, leaseSeconds],
   )) as SqlRows<{
     id: string; event_type: string;
     payload: { entityId?: unknown }; attempts: number;

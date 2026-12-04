@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Pool } from "pg";
+import { checkProductionIntake } from "./production-intake.ts";
 import { withBetterAuthTenantTransaction } from "../../src/better-auth-tenant.ts";
 import {
   createIntakeRequest,
@@ -24,6 +25,7 @@ export async function checkPublicIntake(port: number, password: string): Promise
     });
     try {
       await assert.rejects(assertIntakeDatabaseRole(superuserPool), /unsafe_production_database_role/);
+      await checkProductionIntake(pool, superuserPool);
     } finally {
       await superuserPool.end();
     }
