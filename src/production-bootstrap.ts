@@ -1,6 +1,6 @@
 import { createRemoteBetterAuthPort } from "./better-auth-http.ts";
 import { createPostgresPublicLimiter } from "./public-rate-limit.ts";
-import { getProductionSqlPool } from "./pg-runtime.ts";
+import { assertIntakeDatabaseRole, getProductionSqlPool } from "./pg-runtime.ts";
 import { createProductionIntakeRouter } from "./production-router.ts";
 import { json } from "./shared.ts";
 import { createClamAvScanner } from "./clamav.ts";
@@ -59,6 +59,7 @@ export async function handleProductionRequest(request: Request): Promise<Respons
         apiKey: process.env.RESEND_API_KEY!,
         from: process.env.NOTIFICATION_FROM!,
       }) : undefined;
+      await assertIntakeDatabaseRole(pool);
       deployed = createProductionIntakeRouter({
         pool, auth, allowPublicRequest,
         ...(storage ? { storage } : {}),

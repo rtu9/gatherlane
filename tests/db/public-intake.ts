@@ -7,6 +7,7 @@ import {
   reviewIntakeItem,
 } from "../../src/intake-postgres.ts";
 import { createPublicIntakeHandler } from "../../src/public-intake-api.ts";
+import { assertIntakeDatabaseRole } from "../../src/pg-runtime.ts";
 
 export async function checkPublicIntake(port: number, password: string): Promise<void> {
   const pool = new Pool({
@@ -17,6 +18,15 @@ export async function checkPublicIntake(port: number, password: string): Promise
     database: "isolation_test",
   });
   try {
+    await assertIntakeDatabaseRole(pool);
+    const superuserPool = new Pool({
+      host: "127.0.0.1", port, user: "postgres", password, database: "isolation_test",
+    });
+    try {
+      await assert.rejects(assertIntakeDatabaseRole(superuserPool), /unsafe_production_database_role/);
+    } finally {
+      await superuserPool.end();
+    }
     const identity = {
       source: "better-auth",
       authenticated: true,
