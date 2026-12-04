@@ -73,3 +73,9 @@ The production dependency audit found one Terser advisory. Updating the locked t
 Set `BETTER_AUTH_SIGN_IN_PATH` to the same-origin sign-in page routed by the identity ingress. That page must return the authorized user to `/workspace` and issue the Better Auth session cookie for the public application origin. `BETTER_AUTH_SERVER_ORIGIN` remains the trusted HTTPS origin for server-side session verification. A missing or unsafe sign-in path cannot redirect, and the Azure public-ingress precondition requires a configured path. The production application returns 503 when private S3 or ClamAV configuration is missing even if identity and database settings are present.
 
 All 123 checks passed, including the missing-storage regression. The production build and built runtime guards passed, and desktop/mobile Chromium followed the built redirect to an isolated identity ingress fixture. Terraform validated and all three mocked plans passed. Run the full authenticated browser intake and review journey against the configured staging identity, private storage, scanner and delivery services, and confirm the exact role and recovery procedure before opening ingress. Eve remains disabled.
+
+### 2026-12-04 PostgreSQL connection policy
+
+The runtime accepts a credentialed remote PostgreSQL URL and enforces verified TLS using the Node trust store. Connection URL query parameters cannot replace the validated host, login or session policy. Supply the connection through Key Vault and validate the exact managed application role and TLS connection before staging acceptance.
+
+All 124 local checks and the built runtime guards passed. The disposable PostgreSQL 16 run passed legacy upgrade, two-tenant RLS, configured intake and provider boundaries, and backup/restore with durable receipts and revisions. It used temporary database storage in this workspace and the test's pinned PostgreSQL 17 image remains the default on regular runners.

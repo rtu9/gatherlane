@@ -26,3 +26,15 @@ test("local development supports plain PostgreSQL only on loopback", () => {
   );
   assert.deepEqual(remote.ssl, { rejectUnauthorized: true });
 });
+test("query parameters cannot override PostgreSQL host, TLS or session policy", () => {
+  const uri = "postgresql://app:pass@database.example.test:5432/gatherlane?";
+  for (const query of [
+    "host=127.0.0.1", "ssl=no-verify", "options=-csearch_path%3Dfixture",
+    "user=postgres", "sslmode=require&sslmode=disable",
+  ]) {
+    assert.throws(
+      () => postgresRuntimeOptions(uri + query),
+      /unsupported_postgres_connection_parameter/,
+    );
+  }
+});

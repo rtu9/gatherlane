@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import type { SqlPool } from "./tenant-transaction.ts";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+const TLS_PARAMETERS = new Set(["sslmode", "sslcert", "sslkey", "sslrootcert"]);
 
 /**
  * Validate a PostgreSQL DSN without ever logging credentials.
@@ -19,15 +20,15 @@ export function postgresRuntimeOptions(databaseUrl: string, production = true) {
   ) throw new Error("invalid_postgres_url");
   if (production && LOOPBACK.has(uri.hostname.toLowerCase()))
     throw new Error("production_database_must_be_remote");
+  for (const [name] of uri.searchParams) {
+    if (!TLS_PARAMETERS.has(name) || uri.searchParams.getAll(name).length !== 1)
+      throw new Error("unsupported_postgres_connection_parameter");
+  }
   const tlsRequired = production || !LOOPBACK.has(uri.hostname.toLowerCase());
   // The application pool uses the Node root CA trust, never rejectUnauthorized:false.
-  const connection = new URL(uri.href);
-  connection.searchParams.delete("sslmode");
-  connection.searchParams.delete("sslcert");
-  connection.searchParams.delete("sslkey");
-  connection.searchParams.delete("sslrootcert");
+  uri.search = "";
   return {
-    connectionString: connection.toString(),
+    connectionString: uri.toString(),
     ssl: tlsRequired ? { rejectUnauthorized: true } : false,
     max: 10, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000,
     statement_timeout: 15000, application_name: "gatherlane",
