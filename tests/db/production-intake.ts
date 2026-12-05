@@ -10,6 +10,7 @@ import { createProductionIntakeRouter } from "../../src/production-router.ts";
 import { createPostgresPublicLimiter } from "../../src/public-rate-limit.ts";
 import { createResendMailAdapter } from "../../src/resend-mail.ts";
 import { createS3PrivateStorage } from "../../src/s3-private-storage.ts";
+import { checkIntakeBrowser } from "./intake-browser.ts";
 
 const fixtureOrigin = "https://intake.example.test";
 
@@ -159,6 +160,10 @@ export async function checkProductionIntake(pool: Pool, admin: Pool) {
     const legacy = await admin.query("SELECT state FROM delivery_outbox WHERE tenant_id=$1 AND idempotency_key='retry-key'", [tenantA]);
     assert.equal(legacy.rows[0]?.state, "pending");
     console.log("PASS: configured intake routes, isolated identity/storage/scanner/mail adapters and durable tenant transactions");
+    if (process.env.GATHERLANE_BROWSER_BUILD_ORIGIN) {
+      await checkIntakeBrowser(process.env.GATHERLANE_BROWSER_BUILD_ORIGIN, route);
+      assert.equal(deliveries, 4);
+    }
   } finally {
     await new Promise<void>(resolve => scannerServer.close(() => resolve()));
     await rm(directory, { recursive: true, force: true });

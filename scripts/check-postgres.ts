@@ -134,7 +134,9 @@ try {
   );
   await docker(
     "exec", name, "psql", "-X", "-U", "postgres", "-d", "isolation_restore",
-    "-v", "ON_ERROR_STOP=1", "-f", "/tmp/tests/recovery.sql",
+    "-v", "ON_ERROR_STOP=1",
+    "-v", "expected_receipts=" + (process.env.GATHERLANE_BROWSER_BUILD_ORIGIN ? "4" : "2"),
+    "-f", "/tmp/tests/recovery.sql",
   );
 } finally {
   await docker("rm", "-fv", name);
